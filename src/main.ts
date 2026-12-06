@@ -9,14 +9,17 @@ import {
   PlayerAppearance,
   Role,
   SimState,
+  Snapshot,
   TILE
 } from './game/types';
 import { SoundEngine } from './game/audio';
 import {
   EMPTY_INPUT,
-  applySnapshot,
+  applyDiscreteSnapshot,
   createSimState,
   createSnapshot,
+  interpolateGuestFrame,
+  stepPredictedPlayer,
   stepSim
 } from './game/simulation';
 import { GameRenderer } from './game/renderer';
@@ -58,6 +61,9 @@ class KavusmaApp {
   private showHint = true;
 
   private sim: SimState | null = null;
+  private latestSnapshot: Snapshot | null = null;
+  private lastHostSnapshotSig = '';
+  private lastHostSnapshotSentMs = 0;
   private currentLevel: LevelDef = getLevelById(1);
   private rafId: number | null = null;
   private previewRafId: number | null = null;
@@ -83,10 +89,15 @@ class KavusmaApp {
     const params = new URLSearchParams(window.location.search);
     const oda = params.get('oda');
     if (oda && oda.trim().length >= 3) {
+      const code = oda.trim().toUpperCase();
       this.screen = 'lobby';
       this.render();
       const input = document.getElementById('joinCodeInput') as HTMLInputElement | null;
-      if (input) input.value = oda.trim().toUpperCase();
+      if (input) input.value = code;
+      this.showToast(`⏳ ${code} odasına bağlanılıyor...`);
+      void this.net
+        .joinRoom(code, this.progress.profiles[this.myLobbyRole])
+        .catch(() => this.showToast('Odaya bağlanılamadı, tekrar dene.'));
     } else {
       this.render();
     }
@@ -112,6 +123,11 @@ class KavusmaApp {
           girl: { ...DEFAULT_GIRL, ...st.profiles.girl },
           boy: { ...DEFAULT_BOY, ...st.profiles.boy }
         };
+        if (st.inGame && this.screen === 'lobby') {
+          this.playMode = 'online';
+          this.startGame(st.levelId, st.swapStartRoles);
+          return;
+        }
         if (this.screen === 'lobby') {
           this.render();
         }
@@ -126,21 +142,29 @@ class KavusmaApp {
         }
       },
       onNextLevel: (levelId, swap) => {
+        this.playMode = 'online';
         this.startGame(levelId, swap);
       },
       onGuestInput: (inp) => {
         this.guestRemoteInput = inp;
       },
       onSnapshot: (snap) => {
-        if (!this.sim || this.roomState?.youAre !== 'guest') return;
-        if (snap.levelId !== this.currentLevel.id) {
+        if (this.roomState?.youAre !== 'guest') return;
+        if (!this.sim || this.screen !== 'game' || snap.levelId !== this.currentLevel.id) {
+          this.playMode = 'online';
           this.startGame(snap.levelId, snap.swapStartRoles);
-          return;
         }
-        applySnapshot(this.sim, snap);
+        if (!this.sim) return;
+        this.latestSnapshot = snap;
+        applyDiscreteSnapshot(this.sim, snap, this.activeRole);
         this.sound.playEvents(snap.events);
         if (this.sim.phase === 'complete' && !this.completeModalShown) {
           this.handleLevelComplete();
+        }
+      },
+      onStatusChange: () => {
+        if (this.screen === 'lobby' && this.roomState) {
+          this.render();
         }
       },
       onEmote: (role, emote) => {
@@ -544,13 +568,14 @@ class KavusmaApp {
     // Connected inside room!
     const inviteUrl = `${window.location.origin}/?oda=${rs!.code}`;
     const isHost = rs!.youAre === 'host';
+    const bothConnected = rs!.hostConnected && rs!.guestConnected;
     this.root.innerHTML = `
       <div class="screen">
         <div class="card stack">
           <div class="row-between">
             <button id="leaveRoomBtn" class="hud-btn">← Çık</button>
             <strong>Oda Hazır 💖</strong>
-            <span class="hud-sub">${isHost ? 'Kurucu' : 'Misafir'}</span>
+            <span class="hud-sub">${this.net.isConnected() ? '🟢 Bağlı' : '🔄 Bağlanıyor'}</span>
           </div>
           <div class="code-badge">${rs!.code}</div>
           <div class="row">
@@ -567,19 +592,18 @@ class KavusmaApp {
               <span>${(rs!.hostRole === 'boy' ? rs!.hostConnected : rs!.guestConnected) ? '🟢 Bağlı' : '⏳ Bekleniyor'}</span>
             </div>
           </div>
-          ${
-            isHost
-              ? `
-            <div class="row">
-              <button id="swapLobbyRolesBtn" class="btn btn-soft btn-sm" style="flex:1">🔄 Rolleri Değiş</button>
-              <button id="pickLevelLobbyBtn" class="btn btn-soft btn-sm" style="flex:1">🗺️ Bölüm: ${this.selectedLevelId}</button>
-            </div>
-            <button id="startOnlineBtn" class="btn btn-primary">
-              🚀 ${this.selectedLevelId}. Bölümü Başlat
-            </button>
-            `
-              : `<p class="hero-sub">Kurucunun bölümü başlatması bekleniyor... 💕</p>`
-          }
+          <div class="row">
+            <button id="swapLobbyRolesBtn" class="btn btn-soft btn-sm" style="flex:1">🔄 Rolleri Değiş</button>
+            <button id="pickLevelLobbyBtn" class="btn btn-soft btn-sm" style="flex:1">🗺️ Bölüm: ${this.selectedLevelId}</button>
+          </div>
+          <button id="startOnlineBtn" class="btn btn-primary">
+            🚀 ${this.selectedLevelId}. Bölümü Başlat
+          </button>
+          <p class="hero-sub" style="margin:0">${
+            bothConnected
+              ? 'İkiniz de bağlısınız! İstediğiniz kişi başlatabilir 💕'
+              : 'Linki at veya hemen başlatıp partnerini içeride bekle ✨'
+          }</p>
         </div>
       </div>
     `;
@@ -618,16 +642,15 @@ class KavusmaApp {
         }
       }
     };
-    if (isHost) {
-      document.getElementById('swapLobbyRolesBtn')!.onclick = () => this.net.swapRoles();
-      document.getElementById('pickLevelLobbyBtn')!.onclick = () => {
-        this.screen = 'map';
-        this.render();
-      };
-      document.getElementById('startOnlineBtn')!.onclick = () => {
-        this.net.startLevel(this.selectedLevelId, this.swapStartRoles);
-      };
-    }
+    document.getElementById('swapLobbyRolesBtn')!.onclick = () => this.net.swapRoles();
+    document.getElementById('pickLevelLobbyBtn')!.onclick = () => {
+      this.screen = 'map';
+      this.render();
+    };
+    document.getElementById('startOnlineBtn')!.onclick = () => {
+      this.net.startLevel(this.selectedLevelId, this.swapStartRoles);
+    };
+    void isHost;
   }
 
   // ==========================================================
@@ -693,7 +716,7 @@ class KavusmaApp {
       (el as HTMLElement).onclick = () => {
         const id = Number((el as HTMLElement).dataset.lvl);
         this.selectedLevelId = id;
-        if (this.roomState && this.roomState.youAre === 'host') {
+        if (this.roomState) {
           this.net.startLevel(id, this.swapStartRoles);
         } else {
           if (this.playMode === 'online') this.playMode = 'singleDevice';
@@ -764,6 +787,8 @@ class KavusmaApp {
     this.swapStartRoles = swapStartRoles;
     this.currentLevel = getLevelById(levelId);
     this.sim = createSimState(this.currentLevel, swapStartRoles);
+    this.latestSnapshot = null;
+    this.lastHostSnapshotSig = '';
     this.completeModalShown = false;
     this.screen = 'game';
     this.render();
@@ -838,6 +863,9 @@ class KavusmaApp {
     `;
 
     document.getElementById('exitGameBtn')!.onclick = () => {
+      if (this.playMode === 'online' && this.roomState) {
+        this.net.returnLobby();
+      }
       this.screen = this.roomState ? 'lobby' : 'menu';
       this.render();
     };
@@ -851,16 +879,15 @@ class KavusmaApp {
     };
     document.getElementById('swapPosBtn')!.onclick = () => {
       const nextSwap = !this.swapStartRoles;
-      if (this.playMode === 'online' && this.roomState?.youAre === 'host') {
+      if (this.playMode === 'online') {
         this.net.startLevel(this.currentLevel.id, nextSwap);
-      } else if (this.playMode !== 'online') {
+      } else {
         this.startGame(this.currentLevel.id, nextSwap);
       }
     };
     document.getElementById('restartBtn')!.onclick = () => {
       if (this.playMode === 'online') {
-        if (this.roomState?.youAre === 'host') this.net.restartLevel();
-        else this.showToast('Sadece oda kurucusu bölümü sıfırlayabilir.');
+        this.net.restartLevel();
       } else {
         this.startGame(this.currentLevel.id, this.swapStartRoles);
       }
@@ -950,16 +977,15 @@ class KavusmaApp {
         const isGuestOnline = this.playMode === 'online' && this.roomState?.youAre === 'guest';
 
         if (isGuestOnline) {
-          // Guest sends input stream and animates particles smoothly
-          this.snapshotAccum += dt;
-          if (this.snapshotAccum >= 0.033) {
-            this.snapshotAccum = 0;
-            this.net.sendInput(this.getKeyboardInputForRole(this.activeRole));
+          // Guest: 0ms immediate input send on change + 60Hz local player prediction + smooth remote interpolation
+          const localInput = this.getKeyboardInputForRole(this.activeRole);
+          this.net.sendInput(localInput);
+          this.accumulator += dt;
+          while (this.accumulator >= FIXED_DT) {
+            stepPredictedPlayer(this.currentLevel, this.sim, this.activeRole, localInput, FIXED_DT);
+            this.accumulator -= FIXED_DT;
           }
-          for (let i = this.sim.emotes.length - 1; i >= 0; i--) {
-            this.sim.emotes[i].timer -= dt;
-            if (this.sim.emotes[i].timer <= 0) this.sim.emotes.splice(i, 1);
-          }
+          interpolateGuestFrame(this.sim, this.latestSnapshot, this.activeRole, dt);
         } else {
           // Authoritative host or local simulation
           this.accumulator += dt;
@@ -988,9 +1014,16 @@ class KavusmaApp {
 
           if (this.playMode === 'online') {
             this.snapshotAccum += dt;
-            if (this.snapshotAccum >= 0.04) {
+            if (this.snapshotAccum >= 0.033) {
               this.snapshotAccum = 0;
-              this.net.sendSnapshot(createSnapshot(this.sim));
+              const snap = createSnapshot(this.sim);
+              const sig = `${snap.players.girl.x},${snap.players.girl.y}|${snap.players.boy.x},${snap.players.boy.y}|${snap.phase}|${snap.beatActive}|${snap.events.length}`;
+              const now = performance.now();
+              if (sig !== this.lastHostSnapshotSig || snap.events.length > 0 || now - this.lastHostSnapshotSentMs >= 250) {
+                this.lastHostSnapshotSig = sig;
+                this.lastHostSnapshotSentMs = now;
+                this.net.sendSnapshot(snap);
+              }
             }
           }
 
@@ -1022,7 +1055,6 @@ class KavusmaApp {
     }
 
     const isFinal = lvl.id === 20;
-    const isOnlineGuest = this.playMode === 'online' && this.roomState?.youAre === 'guest';
 
     const modal = document.createElement('div');
     modal.className = 'overlay-modal';
@@ -1035,9 +1067,7 @@ class KavusmaApp {
         ${
           isFinal
             ? `<button id="modalCertBtn" class="btn btn-primary">🏆 Kavuşma Sertifikasını İndir</button>`
-            : !isOnlineGuest
-              ? `<button id="modalNextBtn" class="btn btn-primary">Sonraki Bölüm (${lvl.id + 1}) →</button>`
-              : `<p class="hud-sub">Kurucunun sonraki bölüme geçmesi bekleniyor...</p>`
+            : `<button id="modalNextBtn" class="btn btn-primary">Sonraki Bölüm (${lvl.id + 1}) →</button>`
         }
         <button id="modalMenuBtn" class="btn btn-soft">🗺️ Bölüm Haritası</button>
       </div>
