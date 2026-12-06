@@ -92,13 +92,13 @@ export const LEVELS: LevelDef[] = [
       '############',
       '#..........#',
       '#..........#',
-      '#########.##',
+      '#########H##',
       '#........H.#',
       '#........H.#',
       '#........H.#',
       '#........H.#',
       '#........H.#',
-      '#H#.########',
+      '#H##########',
       '#H.........#',
       '#H.........#',
       '#H.........#',
@@ -115,7 +115,7 @@ export const LEVELS: LevelDef[] = [
     meetingZone: { gx: 4, gy: 8, w: 3, h: 1 },
     levers: [
       { id: 'l1', gx: 3, gy: 2, targets: ['g1'], color: '#8ecae6' },
-      { id: 'l2', gx: 8, gy: 15, targets: ['g2'], color: '#ff8fab' },
+      { id: 'l2', gx: 3, gy: 15, targets: ['g2'], color: '#ff8fab' },
       { id: 'l3', gx: 8, gy: 8, targets: ['g3'], color: '#ffd166' },
       { id: 'l4', gx: 2, gy: 8, targets: ['g4'], color: '#b8e0d2' }
     ],
@@ -188,19 +188,19 @@ export const LEVELS: LevelDef[] = [
       '############',
       '#..........#',
       '#..........#',
-      '#H###..#####',
+      '#H##########',
       '#H.........#',
       '#H.........#',
-      '#####..#####',
-      '#..........#',
-      '#..........#',
-      '########.#H#',
+      '##H#########',
+      '##H........#',
+      '##H........#',
+      '##########H#',
       '#.........H#',
       '#.........H#',
-      '#####..#####',
-      '#..........#',
-      '#..........#',
-      '#..........#',
+      '##########H#',
+      '#.........H#',
+      '#.........H#',
+      '#.........H#',
       '############',
       '############'
     ],
@@ -211,20 +211,16 @@ export const LEVELS: LevelDef[] = [
     meetingZone: { gx: 5, gy: 8, w: 2, h: 1 },
     meetingGateId: 'gMeet',
     levers: [
-      { id: 'l1', gx: 2, gy: 2, targets: ['gBoy'], color: '#8ecae6' },
-      { id: 'l2', gx: 9, gy: 15, targets: ['gGirl'], color: '#ff8fab' }
+      { id: 'l1', gx: 7, gy: 2, targets: ['gGirl'], color: '#8ecae6' },
+      { id: 'l2', gx: 8, gy: 15, targets: ['gBoy'], color: '#ff8fab' }
     ],
     gates: [
-      { id: 'gBoy', gx: 5, gy: 13, h: 3, color: '#8ecae6' },
-      { id: 'gGirl', gx: 4, gy: 1, h: 2, color: '#ff8fab' },
+      { id: 'gGirl', gx: 5, gy: 13, h: 3, color: '#8ecae6' },
+      { id: 'gBoy', gx: 4, gy: 1, h: 2, color: '#ff8fab' },
       { id: 'gMeet', gx: 4, gy: 7, h: 2, color: '#ff6b9d' }
     ],
     dualHearts: [
       { id: 'dh1', a: { gx: 3, gy: 5 }, b: { gx: 8, gy: 11 }, targetGateId: 'gMeet' }
-    ],
-    ropeRolls: [
-      { id: 'rTop', gx: 5, gy: 5, length: 4 },
-      { id: 'rBot', gx: 8, gy: 8, length: 4 }
     ]
   },
 
@@ -244,13 +240,13 @@ export const LEVELS: LevelDef[] = [
       '############',
       '#..........#',
       '#..........#',
-      '##..########',
+      '##...#######',
       '#..........#',
       '#..........#',
       '#..........#',
       '#..........#',
       '#..........#',
-      '##..####..##',
+      '##...###..##',
       '#..........#',
       '#..........#',
       '#..........#',
@@ -262,14 +258,14 @@ export const LEVELS: LevelDef[] = [
     ],
     spawns: {
       girl: { gx: 9, gy: 2 },
-      boy: { gx: 5, gy: 15 }
+      boy: { gx: 8, gy: 15 }
     },
-    meetingZone: { gx: 5, gy: 8, w: 2, h: 1 },
+    meetingZone: { gx: 5, gy: 8, w: 3, h: 1 },
     crates: [{ id: 'c1', gx: 6, gy: 2 }],
     pulleys: [
       {
         id: 'pul1',
-        a: { gx: 2, minGy: 3, maxGy: 9, startGy: 3, w: 2 },
+        a: { gx: 2, minGy: 3, maxGy: 9, startGy: 3, w: 3 },
         b: { gx: 8, minGy: 9, maxGy: 16, startGy: 16, w: 2 }
       }
     ]
@@ -346,13 +342,13 @@ export const LEVELS: LevelDef[] = [
       '#########.##',
       '#..........#',
       '#..........#',
-      '###.######H#',
+      '###.########',
+      '#..........#',
+      '#..........#',
+      '##########H#',
       '#.........H#',
       '#.........H#',
-      '#######.##.#',
-      '#..........#',
-      '#..........#',
-      '#..........#',
+      '#.........H#',
       '####^^^#####',
       '############'
     ],
@@ -362,14 +358,13 @@ export const LEVELS: LevelDef[] = [
     },
     meetingZone: { gx: 5, gy: 8, w: 2, h: 1 },
     timedSwitches: [
-      { id: 'ts1', gx: 4, gy: 2, targets: ['bBot'], duration: 5.5, color: '#ffd166' },
-      { id: 'ts2', gx: 8, gy: 11, targets: ['gMid', 'bTop'], duration: 5.5, color: '#8ecae6' }
+      { id: 'ts1', gx: 4, gy: 2, targets: ['bBot'], duration: 6.0, color: '#ffd166' },
+      { id: 'ts2', gx: 6, gy: 11, targets: ['gMid'], duration: 6.0, color: '#8ecae6' }
     ],
     bridges: [
-      { id: 'bBot', gx: 4, gy: 16, w: 3, color: '#ffd166' },
-      { id: 'bTop', gx: 7, gy: 12, w: 1, color: '#8ecae6' }
+      { id: 'bBot', gx: 4, gy: 16, w: 3, color: '#ffd166' }
     ],
-    gates: [{ id: 'gMid', gx: 4, gy: 7, h: 2, color: '#8ecae6' }],
+    gates: [{ id: 'gMid', gx: 7, gy: 7, h: 2, color: '#8ecae6' }],
     ropeRolls: [
       { id: 'r1', gx: 2, gy: 2, length: 4, initialUnrolled: true },
       { id: 'r2', gx: 9, gy: 5, length: 4, initialUnrolled: true },
@@ -382,7 +377,7 @@ export const LEVELS: LevelDef[] = [
     chapter: 2,
     chapterTitle: CHAPTER_INFO[2].title,
     title: 'Büyük Saat',
-    hint: 'Sandığı kapaktan makara kefesine düşür, diğer kefeden yüksel ve zamanlı kapıyı aç!',
+    hint: 'Alttaki sağ kefeye basıp kapağı açsın, üstteki sandıkla sol kefeden inip zamanlı kapıyı açsın!',
     quote: 'Bütün dişliler senin gülüşünle dönüyor, bütün yollar sana çıkıyor.',
     cols: 12,
     rows: 18,
@@ -390,13 +385,13 @@ export const LEVELS: LevelDef[] = [
       '############',
       '#..........#',
       '#..........#',
-      '####..######',
-      '#..........#',
-      '#..........#',
       '###..#######',
       '#..........#',
       '#..........#',
-      '###..###..##',
+      '##...#######',
+      '#..........#',
+      '#..........#',
+      '##...###..##',
       '#..........#',
       '#..........#',
       '#..........#',
@@ -410,22 +405,22 @@ export const LEVELS: LevelDef[] = [
       boy: { gx: 8, gy: 2 },
       girl: { gx: 2, gy: 15 }
     },
-    meetingZone: { gx: 5, gy: 8, w: 2, h: 1 },
+    meetingZone: { gx: 6, gy: 8, w: 2, h: 1 },
     meetingGateId: 'gClock',
     crates: [{ id: 'c1', gx: 7, gy: 2 }],
     trapdoors: [
-      { id: 't1', gx: 4, gy: 3, w: 2 }
+      { id: 't1', gx: 3, gy: 3, w: 2 }
     ],
-    levers: [{ id: 'l1', gx: 1, gy: 15, targets: ['t1'], color: '#ffd166' }],
+    plates: [{ id: 'pTrap', gx: 8, gy: 15, targets: ['t1'], color: '#ffd166' }],
     pulleys: [
       {
         id: 'pulClock',
-        a: { gx: 3, minGy: 6, maxGy: 9, startGy: 6, w: 2 },
+        a: { gx: 2, minGy: 6, maxGy: 9, startGy: 6, w: 3 },
         b: { gx: 8, minGy: 9, maxGy: 16, startGy: 16, w: 2 }
       }
     ],
-    timedSwitches: [{ id: 'ts1', gx: 10, gy: 8, targets: ['gClock'], duration: 6.0, color: '#ff6b9d' }],
-    gates: [{ id: 'gClock', gx: 4, gy: 7, h: 2, color: '#ff6b9d' }]
+    timedSwitches: [{ id: 'ts1', gx: 10, gy: 8, targets: ['gClock'], duration: 6.5, color: '#ff6b9d' }],
+    gates: [{ id: 'gClock', gx: 5, gy: 7, h: 2, color: '#ff6b9d' }]
   },
 
   // =========================================================
@@ -447,10 +442,10 @@ export const LEVELS: LevelDef[] = [
       '#########.##',
       '#..........#',
       '#..........#',
-      '###.########',
+      '#########.##',
       '#..........#',
       '#..........#',
-      '##..########',
+      '##.#########',
       '#..........#',
       '#..........#',
       '#..........#',
@@ -475,8 +470,7 @@ export const LEVELS: LevelDef[] = [
       { id: 'gMid', gx: 7, gy: 7, h: 2, color: '#ff8fab' }
     ],
     ropeRolls: [
-      { id: 'r1', gx: 9, gy: 2, length: 4, initialUnrolled: true },
-      { id: 'r2', gx: 3, gy: 5, length: 4, initialUnrolled: true }
+      { id: 'r1', gx: 9, gy: 2, length: 7, initialUnrolled: true }
     ]
   },
 
@@ -493,13 +487,13 @@ export const LEVELS: LevelDef[] = [
       '############',
       '#..........#',
       '#..........#',
-      '##########.#',
+      '##########H#',
       '#.........H#',
       '#.........H#',
       '#.........H#',
       '#.........H#',
       '#.........H#',
-      '##########.#',
+      '##########H#',
       '#.........H#',
       '#.........H#',
       '#.........H#',
@@ -546,7 +540,7 @@ export const LEVELS: LevelDef[] = [
       '##.####..#H#',
       '#.........H#',
       '#.........H#',
-      '#H#....#####',
+      '#H##########',
       '#H.........#',
       '#H.........#',
       '#H.........#',
@@ -590,13 +584,13 @@ export const LEVELS: LevelDef[] = [
       '########.###',
       '#..........#',
       '#..........#',
-      '##.#########',
+      '##.####..###',
       '#..........#',
       '#..........#',
+      '####H#######',
+      '#...H......#',
+      '#...H......#',
       '#########.##',
-      '#..........#',
-      '#..........#',
-      '###.#####.##',
       '#..........#',
       '#..........#',
       '#..........#',
@@ -612,11 +606,11 @@ export const LEVELS: LevelDef[] = [
     spotlights: [{ id: 'sp1', gx: 2, gy: 2, minGx: 2, maxGx: 7, range: 15 }],
     lightBridges: [{ id: 'lb1', gx: 3, gy: 16, w: 3 }],
     fragiles: [{ id: 'fr1', gx: 7, gy: 6, w: 2 }],
-    windHazards: [{ id: 'wh1', gx: 4, gy: 10, w: 4, h: 2, dir: -1, shieldId: 'sv1' }],
+    windHazards: [{ id: 'wh1', gx: 5, gy: 10, w: 3, h: 2, dir: -1, shieldId: 'sv1' }],
     shieldValves: [{ id: 'sv1', gx: 5, gy: 5, holdMode: true }],
-    fans: [{ id: 'f1', gx: 9, gy: 15, height: 7 }],
+    fans: [{ id: 'f1', gx: 9, gy: 15, height: 4 }],
     plates: [{ id: 'pFan', gx: 9, gy: 5, targets: ['f1'], color: '#8ecae6' }],
-    levers: [{ id: 'l1', gx: 8, gy: 8, targets: ['g1'], color: '#ffd166' }],
+    levers: [{ id: 'l1', gx: 5, gy: 8, targets: ['g1'], color: '#ffd166' }],
     gates: [{ id: 'g1', gx: 3, gy: 7, h: 2, color: '#ffd166' }],
     ropeRolls: [
       { id: 'r1', gx: 8, gy: 2, length: 4, initialUnrolled: true },
@@ -640,7 +634,7 @@ export const LEVELS: LevelDef[] = [
       '############',
       '#..........#',
       '#..........#',
-      '###.....####',
+      '###.....##.#',
       '#..........#',
       '#..........#',
       '##########.#',
@@ -674,7 +668,7 @@ export const LEVELS: LevelDef[] = [
       { id: 'bb7', gx: 6, gy: 9, w: 3, group: 'blue' }
     ],
     ropeRolls: [
-      { id: 'r1', gx: 10, gy: 5, length: 4, initialUnrolled: true },
+      { id: 'r1', gx: 10, gy: 2, length: 7, initialUnrolled: true },
       { id: 'r2', gx: 10, gy: 11, length: 5, initialUnrolled: true }
     ]
   },
@@ -709,18 +703,17 @@ export const LEVELS: LevelDef[] = [
       '############'
     ],
     spawns: {
-      boy: { gx: 1, gy: 2 },
-      girl: { gx: 6, gy: 15 }
+      boy: { gx: 5, gy: 2 },
+      girl: { gx: 7, gy: 15 }
     },
     meetingZone: { gx: 5, gy: 8, w: 2, h: 1 },
     crates: [{ id: 'c1', gx: 4, gy: 2 }],
     portals: [
-      { id: 'pt1', a: { gx: 10, gy: 2 }, b: { gx: 1, gy: 15 }, color: '#cdb4db' },
-      { id: 'pt2', a: { gx: 10, gy: 15 }, b: { gx: 1, gy: 8 }, color: '#8ecae6' },
-      { id: 'pt3', a: { gx: 10, gy: 8 }, b: { gx: 8, gy: 8 }, color: '#ff8fab' }
+      { id: 'pt1', a: { gx: 1, gy: 2 }, b: { gx: 5, gy: 14 }, color: '#cdb4db' },
+      { id: 'pt2', a: { gx: 10, gy: 15 }, b: { gx: 1, gy: 8 }, color: '#8ecae6' }
     ],
     plates: [
-      { id: 'p1', gx: 4, gy: 15, targets: ['gPort'], color: '#cdb4db' },
+      { id: 'p1', gx: 2, gy: 15, targets: ['gPort'], color: '#cdb4db' },
       { id: 'p2', gx: 3, gy: 8, targets: ['gBoy'], color: '#8ecae6' }
     ],
     gates: [
@@ -752,7 +745,7 @@ export const LEVELS: LevelDef[] = [
       '#.##########',
       '#..........#',
       '#..........#',
-      '#########.H#',
+      '##########H#',
       '#.........H#',
       '#.........H#',
       '#.........H#',
@@ -775,7 +768,7 @@ export const LEVELS: LevelDef[] = [
       { id: 'pCeil2', gx: 5, gy: 10, targets: ['gMid'], color: '#8ecae6', ceiling: true }
     ],
     bridges: [{ id: 'bBot', gx: 3, gy: 16, w: 3, color: '#ff8fab' }],
-    gates: [{ id: 'gMid', gx: 4, gy: 7, h: 2, color: '#8ecae6' }]
+    gates: [{ id: 'gMid', gx: 7, gy: 7, h: 2, color: '#8ecae6' }]
   },
 
   {
@@ -797,10 +790,10 @@ export const LEVELS: LevelDef[] = [
       '###.########',
       '#..........#',
       '#..........#',
-      '###......###',
-      '#..........#',
-      '#..........#',
-      '#######.##.#',
+      '##H......###',
+      '#.H........#',
+      '#.H........#',
+      '##########.#',
       '#..........#',
       '#..........#',
       '#..........#',
@@ -823,7 +816,10 @@ export const LEVELS: LevelDef[] = [
       { id: 'bb3', gx: 3, gy: 9, w: 3, group: 'blue' },
       { id: 'bb4', gx: 6, gy: 9, w: 3, group: 'pink' }
     ],
-    plates: [{ id: 'p1', gx: 5, gy: 1, targets: ['gFinal'], color: '#cdb4db', ceiling: true }],
+    plates: [
+      { id: 'p1', gx: 5, gy: 1, targets: ['gFinal'], color: '#cdb4db', ceiling: true },
+      { id: 'pHold', gx: 9, gy: 8, targets: ['gFinal'], color: '#cdb4db' }
+    ],
     gates: [{ id: 'gFinal', gx: 8, gy: 7, h: 2, color: '#cdb4db' }],
     ropeRolls: [{ id: 'r1', gx: 10, gy: 11, length: 5, initialUnrolled: true }]
   },
@@ -844,16 +840,16 @@ export const LEVELS: LevelDef[] = [
       '############',
       '#..........#',
       '#..........#',
-      '#########.##',
+      '#########H##',
       '#........H.#',
       '#........H.#',
-      '#########.##',
+      '#########H##',
+      '#........H.#',
+      '#........H.#',
+      '##.#########',
       '#..........#',
       '#..........#',
-      '##.#######H#',
-      '#.........H#',
-      '#.........H#',
-      '#######.##.#',
+      '#######.####',
       '#..........#',
       '#..........#',
       '#..........#',
@@ -865,7 +861,7 @@ export const LEVELS: LevelDef[] = [
       boy: { gx: 1, gy: 15 }
     },
     meetingZone: { gx: 5, gy: 8, w: 2, h: 1 },
-    echoPads: [{ id: 'ep1', gx: 5, gy: 2 }],
+    echoPads: [{ id: 'ep1', gx: 3, gy: 2 }],
     plates: [
       { id: 'pEcho', gx: 2, gy: 2, targets: ['gTop', 'bBot'], color: '#b8e0d2' },
       { id: 'pMid', gx: 8, gy: 8, targets: ['gMid'], color: '#ff8fab' }
@@ -915,7 +911,7 @@ export const LEVELS: LevelDef[] = [
       girl: { gx: 2, gy: 15 }
     },
     meetingZone: { gx: 9, gy: 8, w: 2, h: 1 },
-    tetherZones: [{ gx: 2, gy: 4, w: 8, h: 12, maxDistTiles: 4.3 }],
+    tetherZones: [{ gx: 2, gy: 4, w: 8, h: 12, maxDistTiles: 3.6 }],
     levers: [{ id: 'l1', gx: 8, gy: 8, targets: ['gTop'], color: '#ff8fab' }],
     gates: [{ id: 'gTop', gx: 9, gy: 4, h: 2, color: '#ff8fab' }],
     ropeRolls: [
@@ -993,55 +989,56 @@ export const LEVELS: LevelDef[] = [
       '####..######',
       '#..........#',
       '#..........#',
-      '##..##.#####',
+      '##..########',
       '#..........#',
       '#..........#',
-      '##..##.#####',
+      '#...########',
       '#..........#',
       '#..........#',
-      '##...##...##',
+      '###.###.##.#',
       '#..........#',
       '#..........#',
-      '###.####..H#',
-      '#.........H#',
-      '#.........H#',
-      '#####..#...#',
-      '#.........H#',
-      '###^^###..##',
+      '########..##',
+      '#..........#',
+      '#..........#',
+      '########..##',
+      '#..........#',
+      '#####^^#..##',
       '############'
     ],
     spawns: {
-      boy: { gx: 8, gy: 2 },
+      boy: { gx: 3, gy: 2 },
       girl: { gx: 1, gy: 19 }
     },
     meetingZone: { gx: 5, gy: 11, w: 2, h: 1 },
     meetingGateId: 'gGrand',
     darkZones: [{ gx: 1, gy: 16, w: 10, h: 5 }],
-    spotlights: [{ id: 'sp1', gx: 2, gy: 2, minGx: 2, maxGx: 7, range: 19 }],
-    lightBridges: [{ id: 'lb1', gx: 3, gy: 20, w: 2 }],
-    crates: [{ id: 'c1', gx: 7, gy: 2 }],
+    spotlights: [{ id: 'sp1', gx: 2, gy: 2, minGx: 2, maxGx: 8, range: 19 }],
+    lightBridges: [{ id: 'lb1', gx: 5, gy: 20, w: 2 }],
+    crates: [{ id: 'c1', gx: 8, gy: 2 }],
     trapdoors: [
       { id: 't1', gx: 4, gy: 3, w: 2 }
     ],
-    levers: [{ id: 'l1', gx: 7, gy: 19, targets: ['t1'], color: '#ffd166' }],
     pulleys: [
       {
         id: 'pulGrand',
-        a: { gx: 2, minGy: 6, maxGy: 12, startGy: 6, w: 2 },
-        b: { gx: 8, minGy: 12, maxGy: 20, startGy: 20, w: 2 }
+        a: { gx: 2, minGy: 6, maxGy: 9, startGy: 6, w: 2 },
+        b: { gx: 8, minGy: 15, maxGy: 20, startGy: 20, w: 2 }
       }
     ],
     beatBlocks: [
-      { id: 'bb1', gx: 4, gy: 12, w: 1, group: 'pink' },
+      { id: 'bb1', gx: 3, gy: 12, w: 1, group: 'pink' },
       { id: 'bb2', gx: 7, gy: 12, w: 1, group: 'blue' }
     ],
-    fans: [{ id: 'f1', gx: 9, gy: 17, height: 6 }],
-    plates: [{ id: 'pFan', gx: 9, gy: 8, targets: ['f1'], color: '#8ecae6' }],
-    dualHearts: [{ id: 'dhGrand', a: { gx: 2, gy: 8 }, b: { gx: 7, gy: 14 }, targetGateId: 'gGrand' }],
+    fans: [{ id: 'f1', gx: 10, gy: 14, height: 4 }],
+    plates: [
+      { id: 'pTrap', gx: 8, gy: 19, targets: ['t1'], color: '#ffd166' },
+      { id: 'pFan', gx: 9, gy: 8, targets: ['f1'], color: '#8ecae6' }
+    ],
+    dualHearts: [{ id: 'dhGrand', a: { gx: 5, gy: 8 }, b: { gx: 7, gy: 14 }, targetGateId: 'gGrand' }],
     gates: [{ id: 'gGrand', gx: 4, gy: 10, h: 2, color: '#ff6b9d' }],
     ropeRolls: [
-      { id: 'r1', gx: 6, gy: 5, length: 4, initialUnrolled: true },
-      { id: 'r2', gx: 3, gy: 14, length: 4, initialUnrolled: true }
+      { id: 'r1', gx: 1, gy: 8, length: 4, initialUnrolled: true }
     ]
   }
 ];
