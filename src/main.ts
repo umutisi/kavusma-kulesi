@@ -288,7 +288,7 @@ class KavusmaApp {
             <span class="hud-sub">💖 ${doneCount}/20 Kavuşma</span>
             <button id="muteBtn" class="hud-btn">${this.sound.isMuted() ? '🔇 Sessiz' : '🔊 Ses Açık'}</button>
           </div>
-          <h1 class="hero-title">Kavuşma Kulesi</h1>
+          <h1 class="hero-title">BİRTANEMM HERŞEYİMMM</h1>
           <p class="hero-sub">Katları aşın, birbirinize yol açın ve ortada buluşup sarılın ✨</p>
           <div class="preview-canvas-wrap">
             <canvas id="menuPreview" class="preview-canvas" width="240" height="112"></canvas>
@@ -631,8 +631,8 @@ class KavusmaApp {
       if (navigator.share) {
         try {
           await navigator.share({
-            title: 'Kavuşma Kulesi 💖',
-            text: `Gel benimle Kavuşma Kulesi oyna! Oda kodu: ${rs!.code}`,
+            title: 'BİRTANEMM HERŞEYİMMM 💖',
+            text: `Gel benimle BİRTANEMM HERŞEYİMMM oyna! Oda kodu: ${rs!.code}`,
             url: inviteUrl
           });
         } catch {
@@ -670,7 +670,7 @@ class KavusmaApp {
         <div class="card stack">
           <div class="row-between">
             <button id="backBtn" class="hud-btn">← Geri</button>
-            <strong>🗺️ Kavuşma Kulesi (20 Bölüm)</strong>
+            <strong>🗺️ BİRTANEMM HERŞEYİMMM (20 Bölüm)</strong>
             <button id="unlockAllBtn" class="hud-btn">${this.progress.unlockAll ? '🔓 Tümü Açık' : '🔒 Tümünü Aç'}</button>
           </div>
           ${chapters
