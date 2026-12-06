@@ -71,7 +71,7 @@ export function downloadReunionCertificate(
   });
   ctx.fillStyle = '#7a647b';
   ctx.font = '700 17px "Nunito", "Segoe UI", sans-serif';
-  ctx.fillText(`Kavuşma Kulesi • ${completedCount}/20 Bölüm Tamamlandı • ${dateStr}`, 480, 545);
+  ctx.fillText(`BİRTANEMM HERŞEYİMMM • ${completedCount}/20 Bölüm Tamamlandı • ${dateStr}`, 480, 545);
 
   const link = document.createElement('a');
   link.download = `kavusma-sertifikasi-${girl.name}-${boy.name}.png`;
