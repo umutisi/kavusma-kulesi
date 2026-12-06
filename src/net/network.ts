@@ -18,6 +18,7 @@ export interface RoomStateMsg {
   profiles: Record<Role, PlayerAppearance>;
   levelId: number;
   swapStartRoles: boolean;
+  inGame: boolean;
 }
 
 export type NetListener = {
@@ -52,7 +53,25 @@ export class NetworkClient {
   private pingTimer: number | null = null;
   private reconnectTimer: number | null = null;
   private activeRoomCode: string | null = null;
+  private lastProfile: PlayerAppearance | null = null;
   private isConnecting = false;
+  private lastSentInputKey = '';
+  private lastInputSendMs = 0;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.activeRoomCode) {
+          void this.rejoinIfNeeded();
+        }
+      });
+      window.addEventListener('online', () => {
+        if (this.activeRoomCode) {
+          void this.rejoinIfNeeded();
+        }
+      });
+    }
+  }
 
   setListeners(listeners: NetListener): void {
     this.listeners = listeners;
@@ -65,6 +84,27 @@ export class NetworkClient {
   private getWsUrl(): string {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/ws`;
+  }
+
+  private async rejoinIfNeeded(): Promise<void> {
+    if (!this.activeRoomCode) return;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.send({ type: 'ping', t: Date.now() });
+      return;
+    }
+    try {
+      await this.connect();
+      if (this.activeRoomCode) {
+        this.send({
+          type: 'join_room',
+          code: this.activeRoomCode,
+          profile: this.lastProfile ?? undefined,
+          clientId: this.clientId
+        });
+      }
+    } catch {
+      this.scheduleReconnect();
+    }
   }
 
   connect(): Promise<void> {
@@ -162,13 +202,18 @@ export class NetworkClient {
       this.reconnectTimer = null;
       try {
         await this.connect();
-        if (code) {
-          this.send({ type: 'join_room', code, clientId: this.clientId });
+        if (code && this.activeRoomCode === code) {
+          this.send({
+            type: 'join_room',
+            code,
+            profile: this.lastProfile ?? undefined,
+            clientId: this.clientId
+          });
         }
       } catch {
         this.scheduleReconnect();
       }
-    }, 2000);
+    }, 1500);
   }
 
   disconnect(): void {
@@ -191,6 +236,13 @@ export class NetworkClient {
     }
   }
 
+  private async ensureReadyAndSend(payload: unknown): Promise<void> {
+    if (!this.isConnected() && this.activeRoomCode) {
+      await this.rejoinIfNeeded();
+    }
+    this.send(payload);
+  }
+
   async createRoom(
     role: Role,
     profile: PlayerAppearance,
@@ -198,6 +250,7 @@ export class NetworkClient {
     defaultBoy: PlayerAppearance,
     levelId = 1
   ): Promise<void> {
+    this.lastProfile = profile;
     await this.connect();
     this.send({
       type: 'create_room',
@@ -211,6 +264,7 @@ export class NetworkClient {
   }
 
   async joinRoom(code: string, profile: PlayerAppearance): Promise<void> {
+    this.lastProfile = profile;
     await this.connect();
     this.send({
       type: 'join_room',
@@ -221,26 +275,38 @@ export class NetworkClient {
   }
 
   updateProfile(profile: PlayerAppearance): void {
+    this.lastProfile = profile;
     this.send({ type: 'update_profile', profile });
   }
 
   swapRoles(): void {
-    this.send({ type: 'swap_roles' });
+    void this.ensureReadyAndSend({ type: 'swap_roles' });
+  }
+
+  returnLobby(): void {
+    void this.ensureReadyAndSend({ type: 'return_lobby' });
   }
 
   startLevel(levelId: number, swapStartRoles: boolean): void {
-    this.send({ type: 'start_level', levelId, swapStartRoles });
+    void this.ensureReadyAndSend({ type: 'start_level', levelId, swapStartRoles });
   }
 
   restartLevel(): void {
-    this.send({ type: 'restart_level' });
+    void this.ensureReadyAndSend({ type: 'restart_level' });
   }
 
   nextLevel(levelId: number, swapStartRoles: boolean): void {
-    this.send({ type: 'next_level', levelId, swapStartRoles });
+    void this.ensureReadyAndSend({ type: 'next_level', levelId, swapStartRoles });
   }
 
-  sendInput(input: InputState): void {
+  sendInput(input: InputState, force = false): void {
+    const key = `${input.left ? 1 : 0}${input.right ? 1 : 0}${input.up ? 1 : 0}${input.down ? 1 : 0}${input.jump ? 1 : 0}${input.interact ? 1 : 0}`;
+    const now = performance.now();
+    if (!force && key === this.lastSentInputKey && now - this.lastInputSendMs < 60) {
+      return;
+    }
+    this.lastSentInputKey = key;
+    this.lastInputSendMs = now;
     this.send({ type: 'input', input });
   }
 
