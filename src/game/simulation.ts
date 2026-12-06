@@ -290,12 +290,27 @@ export function buildDynamicSolids(level: LevelDef, sim: SimState, entity?: Rect
         w: TILE - 16,
         h: r.length * TILE
       });
-      onewayBoxes.push({
+      if (entity) {
+        onewayBoxes.push({
+          x: r.gx * TILE,
+          y: (r.gy + 1) * TILE,
+          w: TILE,
+          h: 10
+        });
+      }
+    } else {
+      solidBoxes.push({
         x: r.gx * TILE,
         y: (r.gy + 1) * TILE,
         w: TILE,
-        h: 10
+        h: 12
       });
+    }
+  }
+
+  if (entity) {
+    for (const c of sim.crates) {
+      onewayBoxes.push({ x: c.x + 2, y: c.y, w: c.w - 4, h: 10 });
     }
   }
 
@@ -455,17 +470,36 @@ export function stepSim(
 
     const weighBody = (body: { x: number; y: number; w: number; h: number }): void => {
       const footY = body.y + body.h;
-      const overlapA = body.x + body.w > aAx + 2 && body.x < aAx + aAw - 2;
-      const overlapB = body.x + body.w > bAx + 2 && body.x < bAx + bAw - 2;
+      const cx = body.x + body.w * 0.5;
+      const overlapA = cx >= aAx + 2 && cx <= aAx + aAw - 2;
+      const overlapB = cx >= bAx + 2 && cx <= bAx + bAw - 2;
       if (overlapA && Math.abs(footY - aTop) <= 8) weightA += 1;
       if (overlapB && Math.abs(footY - bTop) <= 8) weightB += 1;
     };
 
-    for (const role of ['girl', 'boy'] as Role[]) {
-      if (sim.players[role].respawnTimer <= 0) weighBody(sim.players[role]);
-    }
     for (const crate of sim.crates) {
       weighBody(crate);
+    }
+    for (const role of ['girl', 'boy'] as Role[]) {
+      const pl = sim.players[role];
+      if (pl.respawnTimer > 0) continue;
+      weighBody(pl);
+      // Also count player standing on top of a crate resting on pulley A or B
+      for (const crate of sim.crates) {
+        const onCrate =
+          pl.x + pl.w > crate.x + 2 &&
+          pl.x < crate.x + crate.w - 2 &&
+          Math.abs(pl.y + pl.h - crate.y) <= 8;
+        if (!onCrate) continue;
+        const cFoot = crate.y + crate.h;
+        const cCx = crate.x + crate.w * 0.5;
+        if (cCx >= aAx + 2 && cCx <= aAx + aAw - 2 && Math.abs(cFoot - aTop) <= 8) {
+          weightA += 1;
+        }
+        if (cCx >= bAx + 2 && cCx <= bAx + bAw - 2 && Math.abs(cFoot - bTop) <= 8) {
+          weightB += 1;
+        }
+      }
     }
 
     const prevAy = pState.ay;
@@ -484,17 +518,31 @@ export function stepSim(
       const normA = (pState.ay - minAy) / spanA;
       pState.by = maxBy - normA * spanB;
       pState.by = Math.max(minBy, Math.min(maxBy, pState.by));
+    } else if (weightA === 0 && weightB === 0) {
+      const startAy = pDef.a.startGy * TILE;
+      const dStart = startAy - pState.ay;
+      if (Math.abs(dStart) > 0.5) {
+        pState.ay += Math.sign(dStart) * Math.min(Math.abs(dStart), 45 * dt);
+        const normA = (pState.ay - minAy) / spanA;
+        pState.by = maxBy - normA * spanB;
+        pState.by = Math.max(minBy, Math.min(maxBy, pState.by));
+      }
     }
 
     const dAy = pState.ay - prevAy;
     const dBy = pState.by - prevBy;
 
-    // Carry passengers vertically with the moving platforms
+    // Carry passengers vertically with the moving platforms.
+    // When moving downward, only pull bodies fully inside the shaft so overhanging
+    // bodies are never dragged down into an adjacent solid floor tile.
     const carry = (body: { x: number; y: number; w: number; h: number }): void => {
       const footY = body.y + body.h;
-      if (body.x + body.w > aAx + 2 && body.x < aAx + aAw - 2 && Math.abs(footY - prevAy) <= 8) {
+      const cx = body.x + body.w * 0.5;
+      const insideA = dAy > 0 ? body.x >= aAx && body.x + body.w <= aAx + aAw : cx >= aAx + 2 && cx <= aAx + aAw - 2;
+      const insideB = dBy > 0 ? body.x >= bAx && body.x + body.w <= bAx + bAw : cx >= bAx + 2 && cx <= bAx + bAw - 2;
+      if (insideA && Math.abs(footY - prevAy) <= 8) {
         body.y += dAy;
-      } else if (body.x + body.w > bAx + 2 && body.x < bAx + bAw - 2 && Math.abs(footY - prevBy) <= 8) {
+      } else if (insideB && Math.abs(footY - prevBy) <= 8) {
         body.y += dBy;
       }
     };
@@ -677,13 +725,55 @@ function stepPlayer(
   if (moveDir !== 0) {
     const probe: Rect = { x: p.x + p.vx * dt, y: p.y + 2, w: p.w, h: p.h - 4 };
     for (const crate of sim.crates) {
-      if (rectsOverlap(probe, crate)) {
-        crate.vx = moveDir * 115;
+      if (rectsOverlap(probe, crate) && p.y + p.h > crate.y + 8) {
+        crate.vx = moveDir * 175;
       }
     }
   }
 
-  moveEntityX(p, p.vx * dt, level, solids);
+  const prevPx = p.x;
+  const hitX = moveEntityX(p, p.vx * dt, level, solids);
+  if (hitX && p.gravityDir === 1 && moveDir !== 0 && (p.onLadder || p.grounded)) {
+    const floorBoundary = Math.floor((p.y + p.h) / TILE) * TILE;
+    const overhang = p.y + p.h - floorBoundary;
+    if (overhang > 0 && overhang <= 12) {
+      const testY = floorBoundary - p.h;
+      const testRect: Rect = { x: prevPx + moveDir * 4, y: testY, w: p.w, h: p.h };
+      const minGx = Math.floor(testRect.x / TILE);
+      const maxGx = Math.floor((testRect.x + testRect.w - 0.001) / TILE);
+      const minGy = Math.floor(testRect.y / TILE);
+      const maxGy = Math.floor((testRect.y + testRect.h - 0.001) / TILE);
+      let blocked = false;
+      for (let gy = minGy; gy <= maxGy && !blocked; gy++) {
+        for (let gx = minGx; gx <= maxGx; gx++) {
+          if (getTile(level, gx, gy) === 'solid') {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      if (!blocked && !solids.solidBoxes.some((b) => rectsOverlap(testRect, b))) {
+        p.y = testY;
+        p.vy = 0;
+        p.x = prevPx;
+        moveEntityX(p, moveDir * MOVE_SPEED * dt, level, solids);
+      }
+    }
+  }
+
+  // Prevent phasing through crates from the side (skip if already past center, e.g. descending a rope onto a crate)
+  if (moveDir !== 0) {
+    for (const crate of sim.crates) {
+      if (rectsOverlap(p, crate) && p.y + p.h > crate.y + 8) {
+        crate.vx = moveDir * 175;
+        const pCenter = prevPx + p.w * 0.5;
+        const cCenter = crate.x + crate.w * 0.5;
+        if (moveDir > 0 && pCenter <= cCenter) p.x = Math.min(p.x, crate.x - p.w);
+        else if (moveDir < 0 && pCenter >= cCenter) p.x = Math.max(p.x, crate.x + crate.w);
+      }
+    }
+  }
+
   const dropOneWay = input.down;
   const vert = moveEntityY(p, p.vy * dt, p.gravityDir, level, solids, dropOneWay);
   p.grounded = vert.grounded || p.onLadder;
@@ -722,27 +812,24 @@ function stepPlayer(
     }
   }
 
-  // Portals
-  if (p.portalCooldown <= 0) {
-    for (const portal of level.portals ?? []) {
-      const boxA: Rect = { x: portal.a.gx * TILE + 6, y: portal.a.gy * TILE + 6, w: TILE - 12, h: TILE - 12 };
-      const boxB: Rect = { x: portal.b.gx * TILE + 6, y: portal.b.gy * TILE + 6, w: TILE - 12, h: TILE - 12 };
-      if (rectsOverlap(p, boxA)) {
-        p.x = portal.b.gx * TILE + (TILE - p.w) * 0.5;
-        p.y = portal.b.gy * TILE + (TILE - p.h);
-        p.portalCooldown = 0.45;
-        sim.events.push({ type: 'portal' });
-        spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h * 0.5, 10, 'sparkle', portal.color);
-        break;
-      } else if (rectsOverlap(p, boxB)) {
-        p.x = portal.a.gx * TILE + (TILE - p.w) * 0.5;
-        p.y = portal.a.gy * TILE + (TILE - p.h);
-        p.portalCooldown = 0.45;
-        sim.events.push({ type: 'portal' });
-        spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h * 0.5, 10, 'sparkle', portal.color);
-        break;
-      }
+  // Portals (require stepping off an exit portal before re-entering)
+  for (const portal of level.portals ?? []) {
+    const boxA: Rect = { x: portal.a.gx * TILE + 6, y: portal.a.gy * TILE + 6, w: TILE - 12, h: TILE - 12 };
+    const boxB: Rect = { x: portal.b.gx * TILE + 6, y: portal.b.gy * TILE + 6, w: TILE - 12, h: TILE - 12 };
+    const hitA = rectsOverlap(p, boxA);
+    const hitB = !hitA && rectsOverlap(p, boxB);
+    if (!hitA && !hitB) continue;
+    if (p.portalCooldown > 0) {
+      p.portalCooldown = Math.max(p.portalCooldown, 0.2);
+    } else {
+      const dest = hitA ? portal.b : portal.a;
+      p.x = dest.gx * TILE + (TILE - p.w) * 0.5;
+      p.y = dest.gy * TILE + (TILE - p.h);
+      p.portalCooldown = 0.45;
+      sim.events.push({ type: 'portal' });
+      spawnParticles(sim, p.x + p.w * 0.5, p.y + p.h * 0.5, 10, 'sparkle', portal.color);
     }
+    break;
   }
 
   // Hazards or out of bounds
@@ -795,14 +882,15 @@ function applyTethers(level: LevelDef, sim: SimState, dt: number): void {
         // If one player is grounded and the other is airborne, the grounded one anchors the airborne one
         const gWeight = g.grounded && !b.grounded ? 0.12 : !g.grounded && b.grounded ? 0.88 : 0.5;
         const bWeight = 1 - gWeight;
+        const clamp8 = (v: number) => Math.max(-8, Math.min(8, v));
 
-        moveEntityX(g, nx * excess * gWeight, level, solidsG);
-        moveEntityY(g, ny * excess * gWeight, g.gravityDir, level, solidsG);
+        moveEntityX(g, clamp8(nx * excess * gWeight), level, solidsG);
+        moveEntityY(g, clamp8(ny * excess * gWeight), g.gravityDir, level, solidsG);
         g.vy = Math.min(g.vy, 90);
         if (ny < -0.25 && !g.grounded) g.vy -= 260 * dt;
 
-        moveEntityX(b, -nx * excess * bWeight, level, solidsB);
-        moveEntityY(b, -ny * excess * bWeight, b.gravityDir, level, solidsB);
+        moveEntityX(b, clamp8(-nx * excess * bWeight), level, solidsB);
+        moveEntityY(b, clamp8(-ny * excess * bWeight), b.gravityDir, level, solidsB);
         b.vy = Math.min(b.vy, 90);
         if (ny > 0.25 && !b.grounded) b.vy -= 260 * dt;
       }
