@@ -150,8 +150,12 @@ class KavusmaApp {
       },
       onSnapshot: (snap) => {
         if (this.roomState?.youAre !== 'guest') return;
-        if (!this.sim || this.screen !== 'game' || snap.levelId !== this.currentLevel.id) {
+        if (this.screen === 'lobby') {
           this.playMode = 'online';
+          this.startGame(snap.levelId, snap.swapStartRoles);
+        } else if (this.screen !== 'game' || !this.sim) {
+          return;
+        } else if (snap.levelId !== this.currentLevel.id) {
           this.startGame(snap.levelId, snap.swapStartRoles);
         }
         if (!this.sim) return;
@@ -262,6 +266,7 @@ class KavusmaApp {
 
   private render(): void {
     this.stopLoops();
+    document.querySelectorAll('.overlay-modal').forEach((el) => el.remove());
     if (this.screen === 'menu') this.renderMenu();
     else if (this.screen === 'customizer') this.renderCustomizer();
     else if (this.screen === 'lobby') this.renderLobby();
@@ -1012,14 +1017,19 @@ class KavusmaApp {
             this.accumulator -= FIXED_DT;
           }
 
-          if (this.playMode === 'online') {
+          if (this.playMode === 'online' && !this.completeModalShown) {
             this.snapshotAccum += dt;
-            if (this.snapshotAccum >= 0.033) {
+            if (this.snapshotAccum >= 0.033 || this.sim.phase === 'complete') {
               this.snapshotAccum = 0;
               const snap = createSnapshot(this.sim);
               const sig = `${snap.players.girl.x},${snap.players.girl.y}|${snap.players.boy.x},${snap.players.boy.y}|${snap.phase}|${snap.beatActive}|${snap.events.length}`;
               const now = performance.now();
-              if (sig !== this.lastHostSnapshotSig || snap.events.length > 0 || now - this.lastHostSnapshotSentMs >= 250) {
+              if (
+                sig !== this.lastHostSnapshotSig ||
+                snap.events.length > 0 ||
+                this.sim.phase === 'complete' ||
+                now - this.lastHostSnapshotSentMs >= 250
+              ) {
                 this.lastHostSnapshotSig = sig;
                 this.lastHostSnapshotSentMs = now;
                 this.net.sendSnapshot(snap);
@@ -1047,6 +1057,7 @@ class KavusmaApp {
 
   private handleLevelComplete(): void {
     this.completeModalShown = true;
+    document.querySelectorAll('.overlay-modal').forEach((el) => el.remove());
     const lvl = this.currentLevel;
     if (!this.progress.completedLevels.includes(lvl.id)) {
       this.progress.completedLevels.push(lvl.id);
@@ -1097,6 +1108,9 @@ class KavusmaApp {
     }
     document.getElementById('modalMenuBtn')!.onclick = () => {
       modal.remove();
+      if (this.playMode === 'online' && this.roomState) {
+        this.net.returnLobby();
+      }
       this.screen = 'map';
       this.render();
     };
