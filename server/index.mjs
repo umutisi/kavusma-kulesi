@@ -55,7 +55,8 @@ function broadcastRoomState(room) {
       boy: room.profiles.boy
     },
     levelId: room.levelId,
-    swapStartRoles: room.swapStartRoles
+    swapStartRoles: room.swapStartRoles,
+    inGame: Boolean(room.inGame)
   };
   send(room.host.ws, { ...payload, youAre: 'host', yourRole: room.hostRole });
   if (room.guest.ws) {
@@ -113,7 +114,38 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server, path: '/ws' });
 
-wss.on('connection', (ws) => {
+// Prune stale half-open mobile sockets every 20s
+const heartbeatInterval = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws.isAlive === false) {
+      try {
+        ws.terminate();
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    ws.isAlive = false;
+    try {
+      ws.ping();
+    } catch {
+      // ignore
+    }
+  });
+}, 20_000);
+heartbeatInterval.unref();
+
+wss.on('connection', (ws, req) => {
+  try {
+    req.socket?.setNoDelay?.(true);
+  } catch {
+    // ignore
+  }
+  ws.isAlive = true;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
+
   let currentRoom = null;
   let currentSlot = null; // 'host' | 'guest'
 
@@ -138,6 +170,7 @@ wss.on('connection', (ws) => {
         hostRole,
         levelId: Number(msg.levelId || 1),
         swapStartRoles: Boolean(msg.swapStartRoles),
+        inGame: false,
         host: { ws, clientId: msg.clientId || '', lastSeen: Date.now() },
         guest: { ws: null, clientId: '', lastSeen: Date.now() },
         profiles: {
@@ -162,18 +195,41 @@ wss.on('connection', (ws) => {
       }
 
       const clientId = String(msg.clientId || '');
-      // Reconnect check for host
-      if (clientId && room.host.clientId === clientId && (!room.host.ws || room.host.ws.readyState !== 1)) {
+      // Unconditionally restore Host if clientId matches (handles mobile half-open WhatsApp switch!)
+      if (clientId && room.host.clientId === clientId) {
+        const oldWs = room.host.ws;
+        if (oldWs && oldWs !== ws) {
+          try {
+            oldWs.terminate();
+          } catch {
+            // ignore
+          }
+        }
         room.host.ws = ws;
         room.host.lastSeen = Date.now();
         currentRoom = room;
         currentSlot = 'host';
         broadcastRoomState(room);
+        if (room.inGame) {
+          send(ws, {
+            type: 'start_level',
+            levelId: room.levelId,
+            swapStartRoles: room.swapStartRoles
+          });
+        }
         return;
       }
 
-      // Join or reconnect as guest
+      // Join or reconnect as Guest
       if (!room.guest.ws || room.guest.ws.readyState !== 1 || (clientId && room.guest.clientId === clientId)) {
+        const oldGuestWs = room.guest.ws;
+        if (oldGuestWs && oldGuestWs !== ws && clientId && room.guest.clientId === clientId) {
+          try {
+            oldGuestWs.terminate();
+          } catch {
+            // ignore
+          }
+        }
         room.guest.ws = ws;
         room.guest.clientId = clientId || room.guest.clientId;
         room.guest.lastSeen = Date.now();
@@ -185,6 +241,13 @@ wss.on('connection', (ws) => {
         currentSlot = 'guest';
         send(ws, { type: 'room_joined', code });
         broadcastRoomState(room);
+        if (room.inGame) {
+          send(ws, {
+            type: 'start_level',
+            levelId: room.levelId,
+            swapStartRoles: room.swapStartRoles
+          });
+        }
       } else {
         send(ws, { type: 'error', message: 'Bu oda şu an dolu (2 kişi bağlı).' });
       }
@@ -207,13 +270,20 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (msg.type === 'swap_roles' && currentSlot === 'host') {
+    if (msg.type === 'swap_roles') {
       currentRoom.hostRole = currentRoom.hostRole === 'girl' ? 'boy' : 'girl';
       broadcastRoomState(currentRoom);
       return;
     }
 
+    if (msg.type === 'return_lobby') {
+      currentRoom.inGame = false;
+      broadcastRoomState(currentRoom);
+      return;
+    }
+
     if (msg.type === 'start_level' || msg.type === 'restart_level' || msg.type === 'next_level') {
+      currentRoom.inGame = true;
       if (typeof msg.levelId === 'number') currentRoom.levelId = msg.levelId;
       if (typeof msg.swapStartRoles === 'boolean') currentRoom.swapStartRoles = msg.swapStartRoles;
       const ev = {
@@ -244,9 +314,11 @@ wss.on('connection', (ws) => {
 
   ws.on('close', () => {
     if (!currentRoom || !currentSlot) return;
-    currentRoom[currentSlot].ws = null;
-    currentRoom[currentSlot].lastSeen = Date.now();
-    broadcastRoomState(currentRoom);
+    if (currentRoom[currentSlot].ws === ws) {
+      currentRoom[currentSlot].ws = null;
+      currentRoom[currentSlot].lastSeen = Date.now();
+      broadcastRoomState(currentRoom);
+    }
   });
 });
 
