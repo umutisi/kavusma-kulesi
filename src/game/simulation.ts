@@ -1064,54 +1064,58 @@ function checkReunion(level: LevelDef, sim: SimState): void {
   }
 }
 
+const round1 = (v: number): number => Math.round(v * 10) / 10;
+
 export function createSnapshot(sim: SimState): Snapshot {
   return {
     levelId: sim.levelId,
     tick: sim.tick,
-    time: sim.time,
+    time: round1(sim.time),
     phase: sim.phase,
-    reunionTimer: sim.reunionTimer,
+    reunionTimer: round1(sim.reunionTimer),
     swapStartRoles: sim.swapStartRoles,
     players: {
       girl: {
-        x: sim.players.girl.x,
-        y: sim.players.girl.y,
-        vx: sim.players.girl.vx,
-        vy: sim.players.girl.vy,
+        x: round1(sim.players.girl.x),
+        y: round1(sim.players.girl.y),
+        vx: round1(sim.players.girl.vx),
+        vy: round1(sim.players.girl.vy),
         facing: sim.players.girl.facing,
         grounded: sim.players.girl.grounded,
         onLadder: sim.players.girl.onLadder,
         gravityDir: sim.players.girl.gravityDir,
-        respawnTimer: sim.players.girl.respawnTimer,
-        idleTimer: sim.players.girl.idleTimer,
-        walkCycle: sim.players.girl.walkCycle,
+        respawnTimer: round1(sim.players.girl.respawnTimer),
+        idleTimer: round1(sim.players.girl.idleTimer),
+        walkCycle: round1(sim.players.girl.walkCycle),
         inTether: sim.players.girl.inTether
       },
       boy: {
-        x: sim.players.boy.x,
-        y: sim.players.boy.y,
-        vx: sim.players.boy.vx,
-        vy: sim.players.boy.vy,
+        x: round1(sim.players.boy.x),
+        y: round1(sim.players.boy.y),
+        vx: round1(sim.players.boy.vx),
+        vy: round1(sim.players.boy.vy),
         facing: sim.players.boy.facing,
         grounded: sim.players.boy.grounded,
         onLadder: sim.players.boy.onLadder,
         gravityDir: sim.players.boy.gravityDir,
-        respawnTimer: sim.players.boy.respawnTimer,
-        idleTimer: sim.players.boy.idleTimer,
-        walkCycle: sim.players.boy.walkCycle,
+        respawnTimer: round1(sim.players.boy.respawnTimer),
+        idleTimer: round1(sim.players.boy.idleTimer),
+        walkCycle: round1(sim.players.boy.walkCycle),
         inTether: sim.players.boy.inTether
       }
     },
-    crates: sim.crates.map((c) => ({ id: c.id, x: c.x, y: c.y })),
-    pulleys: sim.pulleys.map((p) => ({ id: p.id, ay: p.ay, by: p.by })),
-    spotlights: sim.spotlights.map((s) => ({ id: s.id, x: s.x })),
-    fragiles: sim.fragiles.map((f) => ({ id: f.id, state: f.state, timer: f.timer })),
+    crates: sim.crates.map((c) => ({ id: c.id, x: round1(c.x), y: round1(c.y) })),
+    pulleys: sim.pulleys.map((p) => ({ id: p.id, ay: round1(p.ay), by: round1(p.by) })),
+    spotlights: sim.spotlights.map((s) => ({ id: s.id, x: round1(s.x) })),
+    fragiles: sim.fragiles.map((f) => ({ id: f.id, state: f.state, timer: round1(f.timer) })),
     leverStates: { ...sim.leverStates },
     plateStates: { ...sim.plateStates },
     ropeStates: { ...sim.ropeStates },
-    timedTimers: { ...sim.timedTimers },
+    timedTimers: Object.fromEntries(
+      Object.entries(sim.timedTimers).map(([k, v]) => [k, round1(v)])
+    ),
     dualHeartTimers: Object.fromEntries(
-      Object.entries(sim.dualHeartTimers).map(([k, v]) => [k, { ...v }])
+      Object.entries(sim.dualHeartTimers).map(([k, v]) => [k, { a: round1(v.a), b: round1(v.b), unlocked: v.unlocked }])
     ),
     shieldStates: { ...sim.shieldStates },
     lightBridgeLit: { ...sim.lightBridgeLit },
@@ -1119,14 +1123,278 @@ export function createSnapshot(sim: SimState): Snapshot {
     echo: {
       active: sim.echo.active,
       recording: sim.echo.recording,
-      recordTimer: sim.echo.recordTimer,
-      x: sim.echo.x,
-      y: sim.echo.y,
+      recordTimer: round1(sim.echo.recordTimer),
+      x: round1(sim.echo.x),
+      y: round1(sim.echo.y),
       facing: sim.echo.facing
     },
     activeTargets: { ...sim.activeTargets },
     events: [...sim.events]
   };
+}
+
+/**
+ * Local client-side prediction for the Guest's own character at 60Hz.
+ * Eliminates input feel lag while Host remains authoritative.
+ */
+export function stepPredictedPlayer(
+  level: LevelDef,
+  sim: SimState,
+  role: Role,
+  input: InputState,
+  dt = FIXED_DT
+): void {
+  if (sim.phase !== 'playing') return;
+  const p = sim.players[role];
+  if (p.respawnTimer > 0) return;
+
+  const solids = buildDynamicSolids(level, sim, p);
+  const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  if (moveDir !== 0) {
+    p.facing = moveDir as 1 | -1;
+    p.idleTimer = 0;
+  }
+
+  const jumpPressed = input.jump && !p.prevJump;
+  if (jumpPressed) {
+    p.jumpBuffer = JUMP_BUFFER;
+  } else if (p.jumpBuffer > 0) {
+    p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+  }
+
+  const onLad = isOnLadderRect(p, level, solids.ladders, input.down);
+  if (onLad && (input.up || input.down)) {
+    p.onLadder = true;
+  } else if (!onLad) {
+    p.onLadder = false;
+  }
+
+  let inFan = false;
+  for (const f of level.fans ?? []) {
+    if (!sim.activeTargets[f.id]) continue;
+    const fanCol: Rect = {
+      x: f.gx * TILE + 2,
+      y: (f.gy - f.height) * TILE,
+      w: TILE - 4,
+      h: (f.height + 1) * TILE
+    };
+    if (rectsOverlap(p, fanCol)) {
+      inFan = true;
+      break;
+    }
+  }
+
+  let windAccel = 0;
+  for (const w of level.windHazards ?? []) {
+    if (sim.shieldStates[w.shieldId]) continue;
+    const wBox: Rect = { x: w.gx * TILE, y: w.gy * TILE, w: w.w * TILE, h: w.h * TILE };
+    if (rectsOverlap(p, wBox)) {
+      windAccel = w.dir * 210;
+      break;
+    }
+  }
+
+  p.vx = moveDir * MOVE_SPEED + windAccel;
+  if (p.onLadder && moveDir === 0 && (input.up || input.down)) {
+    const ladCenterX = Math.floor((p.x + p.w * 0.5) / TILE) * TILE + (TILE - p.w) * 0.5;
+    const dxCenter = ladCenterX - p.x;
+    if (Math.abs(dxCenter) > 0.5) {
+      p.vx = Math.sign(dxCenter) * Math.min(160, Math.abs(dxCenter) / dt);
+    }
+  }
+
+  if (p.onLadder) {
+    p.vy = ((input.down ? 1 : 0) - (input.up ? 1 : 0)) * CLIMB_SPEED;
+    if (p.jumpBuffer > 0) {
+      p.onLadder = false;
+      p.vy = JUMP_VEL * p.gravityDir;
+      p.jumpBuffer = 0;
+    }
+  } else {
+    if (inFan) {
+      const targetVy = input.jump || input.up ? -260 : -195;
+      p.vy += (targetVy - p.vy) * Math.min(1, dt * 8);
+    } else {
+      p.vy += GRAVITY * p.gravityDir * dt;
+      p.vy = Math.max(-620, Math.min(620, p.vy));
+    }
+
+    if (p.grounded) {
+      p.coyoteTimer = COYOTE_TIME;
+    } else if (p.coyoteTimer > 0) {
+      p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+    }
+
+    if (p.jumpBuffer > 0 && p.coyoteTimer > 0) {
+      p.vy = JUMP_VEL * p.gravityDir;
+      p.grounded = false;
+      p.coyoteTimer = 0;
+      p.jumpBuffer = 0;
+    }
+
+    if (!input.jump && !inFan) {
+      if (p.gravityDir === 1 && p.vy < -160) p.vy = -160;
+      if (p.gravityDir === -1 && p.vy > 160) p.vy = 160;
+    }
+  }
+
+  moveEntityX(p, p.vx * dt, level, solids);
+  const vert = moveEntityY(p, p.vy * dt, p.gravityDir, level, solids, input.down);
+  p.grounded = vert.grounded || p.onLadder;
+
+  if (Math.abs(p.vx) > 20 && p.grounded) {
+    p.walkCycle += dt * 11;
+  }
+
+  p.prevJump = input.jump;
+  p.prevInteract = input.interact;
+}
+
+/**
+ * Applies discrete state & reconciles the Guest's predicted player smoothly when a snapshot arrives.
+ */
+export function applyDiscreteSnapshot(sim: SimState, snap: Snapshot, localRole: Role): void {
+  sim.tick = snap.tick;
+  sim.time = snap.time;
+  const prevPhase = sim.phase;
+  sim.phase = snap.phase;
+  sim.reunionTimer = snap.reunionTimer;
+  sim.swapStartRoles = snap.swapStartRoles;
+
+  if (prevPhase !== 'reunion' && snap.phase === 'reunion') {
+    const g = sim.players.girl;
+    const b = sim.players.boy;
+    spawnParticles(sim, (g.x + b.x) * 0.5 + PLAYER_W * 0.5, (g.y + b.y) * 0.5, 18, 'heart', '#ff6b9d');
+  }
+
+  // Reconcile local predicted player gently
+  const localSrc = snap.players[localRole];
+  const localDst = sim.players[localRole];
+  const err = Math.hypot(localSrc.x - localDst.x, localSrc.y - localDst.y);
+  if (
+    sim.phase !== 'playing' ||
+    err > 65 ||
+    localSrc.respawnTimer > 0 !== localDst.respawnTimer > 0 ||
+    localSrc.gravityDir !== localDst.gravityDir
+  ) {
+    localDst.x = localSrc.x;
+    localDst.y = localSrc.y;
+    localDst.vx = localSrc.vx;
+    localDst.vy = localSrc.vy;
+    localDst.grounded = localSrc.grounded;
+    localDst.onLadder = localSrc.onLadder;
+    localDst.gravityDir = localSrc.gravityDir;
+  } else if (err > 4) {
+    localDst.x += (localSrc.x - localDst.x) * 0.22;
+    localDst.y += (localSrc.y - localDst.y) * 0.22;
+  }
+  localDst.respawnTimer = localSrc.respawnTimer;
+  localDst.idleTimer = localSrc.idleTimer;
+  localDst.inTether = localSrc.inTether;
+
+  // Remote player non-positional fields
+  const remoteRole: Role = localRole === 'girl' ? 'boy' : 'girl';
+  const remSrc = snap.players[remoteRole];
+  const remDst = sim.players[remoteRole];
+  remDst.vx = remSrc.vx;
+  remDst.vy = remSrc.vy;
+  remDst.facing = remSrc.facing;
+  remDst.grounded = remSrc.grounded;
+  remDst.onLadder = remSrc.onLadder;
+  remDst.gravityDir = remSrc.gravityDir;
+  remDst.respawnTimer = remSrc.respawnTimer;
+  remDst.idleTimer = remSrc.idleTimer;
+  remDst.walkCycle = remSrc.walkCycle;
+  remDst.inTether = remSrc.inTether;
+
+  for (const sf of snap.fragiles) {
+    const df = sim.fragiles.find((f) => f.id === sf.id);
+    if (df) {
+      df.state = sf.state;
+      df.timer = sf.timer;
+    }
+  }
+  sim.leverStates = { ...snap.leverStates };
+  sim.plateStates = { ...snap.plateStates };
+  sim.ropeStates = { ...snap.ropeStates };
+  sim.timedTimers = { ...snap.timedTimers };
+  sim.dualHeartTimers = snap.dualHeartTimers;
+  sim.shieldStates = { ...snap.shieldStates };
+  sim.lightBridgeLit = { ...snap.lightBridgeLit };
+  sim.beatActive = snap.beatActive;
+  sim.echo.active = snap.echo.active;
+  sim.echo.recording = snap.echo.recording;
+  sim.echo.recordTimer = snap.echo.recordTimer;
+  sim.echo.x = snap.echo.x;
+  sim.echo.y = snap.echo.y;
+  sim.echo.facing = snap.echo.facing;
+  sim.activeTargets = { ...snap.activeTargets };
+  sim.events = snap.events;
+}
+
+/**
+ * Runs every 60Hz render frame on Guest to smoothly interpolate remote partner, crates, pulleys, spotlights,
+ * and animate particles/emotes.
+ */
+export function interpolateGuestFrame(
+  sim: SimState,
+  targetSnap: Snapshot | null,
+  localRole: Role,
+  dt: number
+): void {
+  for (let i = sim.emotes.length - 1; i >= 0; i--) {
+    sim.emotes[i].timer -= dt;
+    if (sim.emotes[i].timer <= 0) sim.emotes.splice(i, 1);
+  }
+  for (let i = sim.particles.length - 1; i >= 0; i--) {
+    const pt = sim.particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    if (pt.kind === 'firework') pt.vy += 120 * dt;
+    else if (pt.kind === 'heart') pt.vy -= 22 * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) sim.particles.splice(i, 1);
+  }
+
+  if (!targetSnap) return;
+  const alpha = 1 - Math.exp(-18 * dt);
+
+  const remoteRole: Role = localRole === 'girl' ? 'boy' : 'girl';
+  const remSrc = targetSnap.players[remoteRole];
+  const remDst = sim.players[remoteRole];
+  if (Math.hypot(remSrc.x - remDst.x, remSrc.y - remDst.y) > TILE * 2.5) {
+    remDst.x = remSrc.x;
+    remDst.y = remSrc.y;
+  } else {
+    remDst.x += (remSrc.x - remDst.x) * alpha;
+    remDst.y += (remSrc.y - remDst.y) * alpha;
+  }
+
+  for (const sc of targetSnap.crates) {
+    const dc = sim.crates.find((c) => c.id === sc.id);
+    if (dc) {
+      if (Math.hypot(sc.x - dc.x, sc.y - dc.y) > TILE * 2.5) {
+        dc.x = sc.x;
+        dc.y = sc.y;
+      } else {
+        dc.x += (sc.x - dc.x) * alpha;
+        dc.y += (sc.y - dc.y) * alpha;
+      }
+    }
+  }
+  for (const sp of targetSnap.pulleys) {
+    const dp = sim.pulleys.find((p) => p.id === sp.id);
+    if (dp) {
+      dp.ay += (sp.ay - dp.ay) * alpha;
+      dp.by += (sp.by - dp.by) * alpha;
+    }
+  }
+  for (const ss of targetSnap.spotlights) {
+    const ds = sim.spotlights.find((s) => s.id === ss.id);
+    if (ds) {
+      ds.x += (ss.x - ds.x) * alpha;
+    }
+  }
 }
 
 export function applySnapshot(sim: SimState, snap: Snapshot, lerpFactor = 0.45): void {

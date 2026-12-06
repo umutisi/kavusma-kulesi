@@ -74,9 +74,154 @@ const PALETTES: Record<ChapterId, ChapterPalette> = {
   }
 };
 
+function drawHeartIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, color: string): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const s = size / 10;
+  ctx.scale(s, s);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, 5);
+  ctx.bezierCurveTo(-8, -1, -8, -9, 0, -4);
+  ctx.bezierCurveTo(8, -9, 8, -1, 0, 5);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLockIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = '#6d6875';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, -3, 4, Math.PI, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.roundRect(-5.5, -2, 11, 8, 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFlowerIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = '#ff8fab';
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * 3.5, Math.sin(a) * 3.5, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#fff3b0';
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSparkleIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.lineTo(r * 0.3, -r * 0.3);
+  ctx.lineTo(r, 0);
+  ctx.lineTo(r * 0.3, r * 0.3);
+  ctx.lineTo(0, r);
+  ctx.lineTo(-r * 0.3, r * 0.3);
+  ctx.lineTo(-r, 0);
+  ctx.lineTo(-r * 0.3, -r * 0.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 export class GameRenderer {
   private maskCanvas: HTMLCanvasElement | null = null;
   private maskCtx: CanvasRenderingContext2D | null = null;
+  private staticCanvas: HTMLCanvasElement | null = null;
+  private staticLevelId = -1;
+
+  private ensureStaticLayer(level: LevelDef, pal: ChapterPalette): void {
+    const w = level.cols * TILE;
+    const h = level.rows * TILE;
+    if (!this.staticCanvas) {
+      this.staticCanvas = document.createElement('canvas');
+    }
+    if (this.staticLevelId === level.id && this.staticCanvas.width === w && this.staticCanvas.height === h) {
+      return;
+    }
+    this.staticLevelId = level.id;
+    this.staticCanvas.width = w;
+    this.staticCanvas.height = h;
+    const sctx = this.staticCanvas.getContext('2d');
+    if (!sctx) return;
+
+    sctx.clearRect(0, 0, w, h);
+    sctx.fillStyle = pal.wallBg;
+    sctx.fillRect(TILE, TILE, w - TILE * 2, h - TILE * 2);
+
+    if (level.chapter === 1) {
+      sctx.fillStyle = 'rgba(255, 229, 217, 0.36)';
+      for (let row = 1; row < level.rows - 2; row += 3) {
+        for (const col of [3, 8]) {
+          sctx.beginPath();
+          sctx.roundRect(col * TILE, row * TILE + 8, TILE * 1.4, TILE * 1.6, [24, 24, 4, 4]);
+          sctx.fill();
+        }
+      }
+    }
+
+    for (let gy = 0; gy < level.rows; gy++) {
+      for (let gx = 0; gx < level.cols; gx++) {
+        const kind = getTile(level, gx, gy);
+        const px = gx * TILE;
+        const py = gy * TILE;
+        if (kind === 'solid') {
+          sctx.fillStyle = pal.tileBody;
+          sctx.fillRect(px, py, TILE, TILE);
+          if (getTile(level, gx, gy - 1) !== 'solid') {
+            sctx.fillStyle = pal.tileTop;
+            sctx.fillRect(px, py, TILE, 9);
+          }
+          sctx.strokeStyle = pal.tileStroke;
+          sctx.lineWidth = 0.8;
+          sctx.strokeRect(px + 0.4, py + 0.4, TILE - 0.8, TILE - 0.8);
+        } else if (kind === 'oneway') {
+          sctx.fillStyle = pal.tileTop;
+          sctx.beginPath();
+          sctx.roundRect(px + 2, py, TILE - 4, 10, 4);
+          sctx.fill();
+        } else if (kind === 'ladder') {
+          sctx.strokeStyle = '#d4a373';
+          sctx.lineWidth = 3.2;
+          sctx.beginPath();
+          sctx.moveTo(px + 10, py);
+          sctx.lineTo(px + 10, py + TILE);
+          sctx.moveTo(px + TILE - 10, py);
+          sctx.lineTo(px + TILE - 10, py + TILE);
+          for (let ry = 7; ry < TILE; ry += 11) {
+            sctx.moveTo(px + 10, py + ry);
+            sctx.lineTo(px + TILE - 10, py + ry);
+          }
+          sctx.stroke();
+        } else if (kind === 'hazard') {
+          sctx.fillStyle = '#e63946';
+          for (let i = 0; i < 3; i++) {
+            const sx = px + 4 + i * 11;
+            sctx.beginPath();
+            sctx.moveTo(sx, py + TILE);
+            sctx.lineTo(sx + 5.5, py + TILE - 14);
+            sctx.lineTo(sx + 11, py + TILE);
+            sctx.closePath();
+            sctx.fill();
+          }
+        }
+      }
+    }
+  }
 
   render(
     canvas: HTMLCanvasElement,
@@ -89,7 +234,8 @@ export class GameRenderer {
 
     const worldW = level.cols * TILE;
     const worldH = level.rows * TILE;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    // Cap DPR at 1.5 for smooth 60 FPS mobile fill rate
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const cssW = canvas.clientWidth || worldW;
     const cssH = canvas.clientHeight || worldH;
 
@@ -101,7 +247,6 @@ export class GameRenderer {
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Base fit scale
     const fitScale = Math.min(cssW / worldW, cssH / worldH);
     let zoom = 1;
     let focusX = worldW * 0.5;
@@ -123,23 +268,25 @@ export class GameRenderer {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, cssW, cssH);
 
-    // Transform to world space centered in canvas
     ctx.translate(cssW * 0.5, cssH * 0.5);
     ctx.scale(fitScale * zoom, fitScale * zoom);
     ctx.translate(-focusX, -focusY);
 
-    // 1. Tower interior backdrop & themed atmosphere
-    this.drawChapterBackdrop(ctx, level, sim.time, pal);
+    // 1. Cached static walls + grid (1 drawImage per frame)
+    this.ensureStaticLayer(level, pal);
+    if (this.staticCanvas) {
+      ctx.drawImage(this.staticCanvas, 0, 0);
+    }
 
-    // 2. Conduit wires connecting triggers to targets
+    // 2. Animated chapter ambiance (gears, rain, stars, clouds)
+    this.drawAnimatedAmbiance(ctx, level, sim.time);
+
+    // 3. Conduit wires connecting triggers to targets
     this.drawConduitWires(ctx, level, sim);
 
-    // 3. Tether zones & Meeting zone arch
+    // 4. Tether zones & Meeting zone arch
     this.drawTetherZones(ctx, level, sim);
     this.drawMeetingZone(ctx, level, sim);
-
-    // 4. Static grid tiles & ladders
-    this.drawGrid(ctx, level, pal);
 
     // 5. Dynamic puzzle mechanisms
     this.drawMechanics(ctx, level, sim);
@@ -211,7 +358,7 @@ export class GameRenderer {
       }
     }
 
-    // 9. Dark zones + Spotlight beam cutout
+    // 9. Dark zones + Spotlight beam cutout (half-resolution offscreen mask)
     this.drawDarkZones(ctx, level, sim);
 
     // 10. Emotes & Particles
@@ -224,28 +371,17 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawChapterBackdrop(
+  private drawAnimatedAmbiance(
     ctx: CanvasRenderingContext2D,
     level: LevelDef,
-    time: number,
-    pal: ChapterPalette
+    time: number
   ): void {
     const w = level.cols * TILE;
     const h = level.rows * TILE;
-    ctx.fillStyle = pal.wallBg;
-    ctx.fillRect(TILE, TILE, w - TILE * 2, h - TILE * 2);
+    if (level.chapter === 1) return;
 
     ctx.save();
-    if (level.chapter === 1) {
-      ctx.fillStyle = 'rgba(255, 229, 217, 0.36)';
-      for (let row = 1; row < level.rows - 2; row += 3) {
-        for (const col of [3, 8]) {
-          ctx.beginPath();
-          ctx.roundRect(col * TILE, row * TILE + 8, TILE * 1.4, TILE * 1.6, [24, 24, 4, 4]);
-          ctx.fill();
-        }
-      }
-    } else if (level.chapter === 2) {
+    if (level.chapter === 2) {
       ctx.strokeStyle = 'rgba(156, 102, 68, 0.16)';
       ctx.lineWidth = 4;
       for (const [gx, gy, r, spd] of [
@@ -269,14 +405,14 @@ export class GameRenderer {
     } else if (level.chapter === 3) {
       ctx.strokeStyle = 'rgba(180, 235, 255, 0.22)';
       ctx.lineWidth = 1.4;
-      for (let i = 0; i < 26; i++) {
-        const rx = ((i * 53 + time * 55) % (w - TILE * 2)) + TILE;
-        const ry = ((i * 89 + time * 260) % (h - TILE * 2)) + TILE;
-        ctx.beginPath();
+      ctx.beginPath();
+      for (let i = 0; i < 18; i++) {
+        const rx = ((i * 67 + time * 55) % (w - TILE * 2)) + TILE;
+        const ry = ((i * 97 + time * 260) % (h - TILE * 2)) + TILE;
         ctx.moveTo(rx, ry);
         ctx.lineTo(rx - 5, ry + 14);
-        ctx.stroke();
       }
+      ctx.stroke();
     } else if (level.chapter === 4) {
       ctx.fillStyle = 'rgba(255, 248, 220, 0.45)';
       ctx.beginPath();
@@ -286,26 +422,17 @@ export class GameRenderer {
       ctx.beginPath();
       ctx.arc(w - 2.1 * TILE, 2.05 * TILE, 15, 0, Math.PI * 2);
       ctx.fill();
-      for (let i = 0; i < 24; i++) {
-        const sx = ((i * 71) % (w - TILE * 2)) + TILE;
-        const sy = ((i * 97) % (h - TILE * 2)) + TILE;
-        const alpha = 0.25 + 0.55 * Math.abs(Math.sin(time * 2 + i));
-        ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(sx, sy, (i % 2) + 1.2, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      for (let i = 0; i < 16; i++) {
+        const sx = ((i * 79) % (w - TILE * 2)) + TILE;
+        const sy = ((i * 103) % (h - TILE * 2)) + TILE;
+        ctx.fillRect(sx, sy, 2.5, 2.5);
       }
     } else if (level.chapter === 5) {
-      const beamGrad = ctx.createRadialGradient(w * 0.5, 0, 20, w * 0.5, 0, h * 0.8);
-      beamGrad.addColorStop(0, 'rgba(255, 245, 214, 0.4)');
-      beamGrad.addColorStop(1, 'rgba(255, 245, 214, 0)');
-      ctx.fillStyle = beamGrad;
-      ctx.fillRect(TILE, TILE, w - TILE * 2, h - TILE * 2);
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-      for (let i = 0; i < 6; i++) {
-        const cx = ((i * 110 + time * 12) % (w - 40)) + 20;
-        const cy = (i * 105 + 65) % (h - 60);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+      for (let i = 0; i < 5; i++) {
+        const cx = ((i * 120 + time * 12) % (w - 40)) + 20;
+        const cy = (i * 115 + 65) % (h - 60);
         ctx.beginPath();
         ctx.ellipse(cx, cy, 34, 12, 0, 0, Math.PI * 2);
         ctx.ellipse(cx - 16, cy + 3, 18, 9, 0, 0, Math.PI * 2);
@@ -382,13 +509,21 @@ export class GameRenderer {
       const gy = g.y + PLAYER_H * 0.5;
       const bx = b.x + PLAYER_W * 0.5;
       const by = b.y + PLAYER_H * 0.5;
-      ctx.strokeStyle = '#ff6b9d';
-      ctx.lineWidth = 3;
-      ctx.shadowColor = '#ff8fab';
-      ctx.shadowBlur = 10;
+      const midX = (gx + bx) * 0.5;
+      const midY = (gy + by) * 0.5 + 14;
+      // Soft outer glow stroke + crisp inner line (no shadowBlur!)
+      ctx.strokeStyle = 'rgba(255, 143, 171, 0.38)';
+      ctx.lineWidth = 7;
       ctx.beginPath();
       ctx.moveTo(gx, gy);
-      ctx.quadraticCurveTo((gx + bx) * 0.5, (gy + by) * 0.5 + 14, bx, by);
+      ctx.quadraticCurveTo(midX, midY, bx, by);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff6b9d';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.quadraticCurveTo(midX, midY, bx, by);
       ctx.stroke();
       ctx.restore();
     }
@@ -404,75 +539,25 @@ export class GameRenderer {
 
     ctx.save();
     const pulse = 0.85 + Math.sin(sim.time * 3.5) * 0.15;
-    const grad = ctx.createRadialGradient(x + w * 0.5, y + h * 0.5, 4, x + w * 0.5, y + h * 0.5, w * 0.75);
-    grad.addColorStop(0, locked ? 'rgba(200, 180, 210, 0.25)' : `rgba(255, 107, 157, ${0.42 * pulse})`);
-    grad.addColorStop(1, 'rgba(255, 107, 157, 0)');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = locked ? 'rgba(200, 180, 210, 0.2)' : `rgba(255, 107, 157, ${0.26 * pulse})`;
     ctx.beginPath();
-    ctx.roundRect(x - 6, y - 10, w + 12, h + 10, [28, 28, 4, 4]);
+    ctx.roundRect(x - 4, y - 8, w + 8, h + 8, [26, 26, 4, 4]);
     ctx.fill();
 
-    ctx.strokeStyle = locked ? 'rgba(255,255,255,0.4)' : '#ff6b9d';
+    ctx.strokeStyle = locked ? 'rgba(255,255,255,0.45)' : '#ff6b9d';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(x + 4, y - 4, w - 8, h + 4, [24, 24, 4, 4]);
     ctx.stroke();
 
-    ctx.font = '16px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(locked ? '🔒' : '💞', x + w * 0.5, y - 14 + Math.sin(sim.time * 3) * 2.5);
-    ctx.restore();
-  }
-
-  private drawGrid(ctx: CanvasRenderingContext2D, level: LevelDef, pal: ChapterPalette): void {
-    for (let gy = 0; gy < level.rows; gy++) {
-      for (let gx = 0; gx < level.cols; gx++) {
-        const kind = getTile(level, gx, gy);
-        const px = gx * TILE;
-        const py = gy * TILE;
-        if (kind === 'solid') {
-          ctx.fillStyle = pal.tileBody;
-          ctx.fillRect(px, py, TILE, TILE);
-          if (getTile(level, gx, gy - 1) !== 'solid') {
-            ctx.fillStyle = pal.tileTop;
-            ctx.fillRect(px, py, TILE, 9);
-          }
-          ctx.strokeStyle = pal.tileStroke;
-          ctx.lineWidth = 0.8;
-          ctx.strokeRect(px + 0.4, py + 0.4, TILE - 0.8, TILE - 0.8);
-        } else if (kind === 'oneway') {
-          ctx.fillStyle = pal.tileTop;
-          ctx.beginPath();
-          ctx.roundRect(px + 2, py, TILE - 4, 10, 4);
-          ctx.fill();
-        } else if (kind === 'ladder') {
-          ctx.strokeStyle = '#d4a373';
-          ctx.lineWidth = 3.2;
-          ctx.beginPath();
-          ctx.moveTo(px + 10, py);
-          ctx.lineTo(px + 10, py + TILE);
-          ctx.moveTo(px + TILE - 10, py);
-          ctx.lineTo(px + TILE - 10, py + TILE);
-          for (let ry = 7; ry < TILE; ry += 11) {
-            ctx.moveTo(px + 10, py + ry);
-            ctx.lineTo(px + TILE - 10, py + ry);
-          }
-          ctx.stroke();
-        } else if (kind === 'hazard') {
-          ctx.fillStyle = '#e63946';
-          for (let i = 0; i < 3; i++) {
-            const sx = px + 4 + i * 11;
-            ctx.beginPath();
-            ctx.moveTo(sx, py + TILE);
-            ctx.lineTo(sx + 5.5, py + TILE - 14);
-            ctx.lineTo(sx + 11, py + TILE);
-            ctx.closePath();
-            ctx.fill();
-          }
-        }
-      }
+    const iconY = y - 14 + Math.sin(sim.time * 3) * 2.5;
+    if (locked) {
+      drawLockIcon(ctx, x + w * 0.5, iconY);
+    } else {
+      drawHeartIcon(ctx, x + w * 0.5 - 4, iconY, 10, '#ff4d79');
+      drawHeartIcon(ctx, x + w * 0.5 + 5, iconY - 2, 8, '#ff8fab');
     }
+    ctx.restore();
   }
 
   private drawMechanics(ctx: CanvasRenderingContext2D, level: LevelDef, sim: SimState): void {
@@ -506,15 +591,16 @@ export class GameRenderer {
       const w = lb.w * TILE;
       ctx.save();
       if (lit) {
+        ctx.fillStyle = 'rgba(110, 231, 183, 0.35)';
+        ctx.beginPath();
+        ctx.roundRect(x - 3, y - 3, w + 6, 20, 9);
+        ctx.fill();
         ctx.fillStyle = '#a7f3d0';
-        ctx.shadowColor = '#6ee7b7';
-        ctx.shadowBlur = 10;
         ctx.beginPath();
         ctx.roundRect(x, y, w, 14, 7);
         ctx.fill();
-        ctx.font = '12px sans-serif';
-        ctx.fillText('🌸', x + w * 0.25 - 6, y + 10);
-        ctx.fillText('🌸', x + w * 0.75 - 6, y + 10);
+        drawFlowerIcon(ctx, x + w * 0.28, y + 7);
+        drawFlowerIcon(ctx, x + w * 0.72, y + 7);
       } else {
         ctx.strokeStyle = 'rgba(167, 243, 208, 0.35)';
         ctx.setLineDash([4, 4]);
@@ -687,22 +773,19 @@ export class GameRenderer {
       const y = f.gy * TILE;
       ctx.save();
       if (on) {
-        const grad = ctx.createLinearGradient(0, (f.gy - f.height) * TILE, 0, y + TILE);
-        grad.addColorStop(0, 'rgba(180, 240, 255, 0)');
-        grad.addColorStop(1, 'rgba(180, 240, 255, 0.35)');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = 'rgba(180, 240, 255, 0.22)';
         ctx.fillRect(x + 4, (f.gy - f.height) * TILE, TILE - 8, (f.height + 1) * TILE);
 
         ctx.strokeStyle = 'rgba(255,255,255,0.6)';
         ctx.lineWidth = 1.6;
+        ctx.beginPath();
         for (let i = 0; i < 4; i++) {
           const wy = y + TILE - ((sim.time * 130 + i * 55) % (f.height * TILE));
           const wx = x + 10 + (i % 3) * 10;
-          ctx.beginPath();
           ctx.moveTo(wx, wy);
           ctx.lineTo(wx, wy - 16);
-          ctx.stroke();
         }
+        ctx.stroke();
       }
       ctx.fillStyle = on ? '#48cae4' : '#8d99ae';
       ctx.beginPath();
@@ -719,17 +802,17 @@ export class GameRenderer {
         ctx.fillRect(wh.gx * TILE, wh.gy * TILE, wh.w * TILE, wh.h * TILE);
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
         ctx.lineWidth = 2;
+        ctx.beginPath();
         for (let i = 0; i < 5; i++) {
           const prog = (sim.time * 2.2 + i * 0.3) % 1;
           const lx = wh.dir === -1
             ? (wh.gx + wh.w * (1 - prog)) * TILE
             : (wh.gx + wh.w * prog) * TILE;
           const ly = (wh.gy + 0.3 + (i % 3) * 0.6) * TILE;
-          ctx.beginPath();
           ctx.moveTo(lx, ly);
           ctx.lineTo(lx + wh.dir * 22, ly);
-          ctx.stroke();
         }
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -742,9 +825,17 @@ export class GameRenderer {
       ctx.beginPath();
       ctx.roundRect(x + 6, y + TILE - 12, TILE - 12, 12, 5);
       ctx.fill();
-      ctx.font = '14px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(active ? '☂️' : '🌬️', x + 20, y + 18);
+      // Vector umbrella canopy icon
+      ctx.fillStyle = active ? '#ff8fab' : '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(x + 20, y + 18, 9, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x + 20, y + 18);
+      ctx.lineTo(x + 20, y + 26);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -797,10 +888,15 @@ export class GameRenderer {
         ctx.arc(x, y + 6, 15, -Math.PI * 0.5, -Math.PI * 0.5 + (rem / dur) * Math.PI * 2);
         ctx.stroke();
       } else {
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('⏱️', x, y + 6);
+        // Simple clock hands vector
+        ctx.strokeStyle = '#3d2c3e';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x, y + 6);
+        ctx.lineTo(x, y + 1);
+        ctx.moveTo(x, y + 6);
+        ctx.lineTo(x + 4, y + 6);
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -812,14 +908,9 @@ export class GameRenderer {
         [dh.b, st?.b ?? 0]
       ] as const) {
         const cx = pt.gx * TILE + 20;
-        const cy = pt.gy * TILE + 20;
-        ctx.save();
-        ctx.fillStyle = st?.unlocked || t > 0 ? '#ff4d79' : 'rgba(255, 143, 171, 0.45)';
-        ctx.font = '20px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(st?.unlocked ? '💖' : '💗', cx, cy + 4);
-        ctx.restore();
+        const cy = pt.gy * TILE + 24;
+        const active = st?.unlocked || t > 0;
+        drawHeartIcon(ctx, cx, cy, active ? 13 : 10, active ? '#ff4d79' : 'rgba(255, 143, 171, 0.55)');
       }
     }
 
@@ -836,11 +927,12 @@ export class GameRenderer {
 
       ctx.fillStyle = '#ffd166';
       ctx.beginPath();
-      ctx.roundRect(sState.x - 13, sDef.gy * TILE + 4, 26, 16, 6);
+      ctx.roundRect(sState.x - 13, sDef.gy * TILE + 4, 26, 14, 6);
       ctx.fill();
-      ctx.font = '12px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('🔦', sState.x, sDef.gy * TILE + 28);
+      ctx.fillStyle = '#fff3b0';
+      ctx.beginPath();
+      ctx.arc(sState.x, sDef.gy * TILE + 20, 6, 0, Math.PI);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -891,9 +983,14 @@ export class GameRenderer {
       ctx.beginPath();
       ctx.roundRect(cx - 14, cy, 28, 10, 4);
       ctx.fill();
-      ctx.font = '14px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(sim.echo.recording ? '⏺️' : '✨', cx, cy - 6);
+      if (sim.echo.recording) {
+        ctx.fillStyle = '#ff4d79';
+        ctx.beginPath();
+        ctx.arc(cx, cy - 8, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        drawSparkleIcon(ctx, cx, cy - 8, 6.5, '#b8e0d2');
+      }
       ctx.restore();
     }
   }
@@ -921,19 +1018,24 @@ export class GameRenderer {
 
     const worldW = level.cols * TILE;
     const worldH = level.rows * TILE;
+    // Half-resolution mask (4x faster on mobile)
+    const maskW = Math.round(worldW * 0.5);
+    const maskH = Math.round(worldH * 0.5);
     if (!this.maskCanvas) {
       this.maskCanvas = document.createElement('canvas');
       this.maskCtx = this.maskCanvas.getContext('2d');
     }
     if (!this.maskCanvas || !this.maskCtx) return;
 
-    if (this.maskCanvas.width !== worldW || this.maskCanvas.height !== worldH) {
-      this.maskCanvas.width = worldW;
-      this.maskCanvas.height = worldH;
+    if (this.maskCanvas.width !== maskW || this.maskCanvas.height !== maskH) {
+      this.maskCanvas.width = maskW;
+      this.maskCanvas.height = maskH;
     }
 
     const mctx = this.maskCtx;
-    mctx.clearRect(0, 0, worldW, worldH);
+    mctx.save();
+    mctx.clearRect(0, 0, maskW, maskH);
+    mctx.scale(0.5, 0.5);
     mctx.fillStyle = 'rgba(12, 16, 36, 0.9)';
     for (const dz of zones) {
       mctx.fillRect(dz.gx * TILE, dz.gy * TILE, dz.w * TILE, dz.h * TILE);
@@ -968,9 +1070,9 @@ export class GameRenderer {
       mctx.closePath();
       mctx.fill();
     }
+    mctx.restore();
 
-    mctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(this.maskCanvas, 0, 0);
+    ctx.drawImage(this.maskCanvas, 0, 0, worldW, worldH);
 
     for (const sDef of level.spotlights ?? []) {
       const sState = sim.spotlights.find((s) => s.id === sDef.id);
@@ -978,10 +1080,7 @@ export class GameRenderer {
       const topY = sDef.gy * TILE + 12;
       const botY = (sDef.gy + sDef.range) * TILE;
       ctx.save();
-      const beam = ctx.createLinearGradient(0, topY, 0, botY);
-      beam.addColorStop(0, 'rgba(255, 224, 130, 0.35)');
-      beam.addColorStop(1, 'rgba(255, 224, 130, 0.06)');
-      ctx.fillStyle = beam;
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.16)';
       ctx.beginPath();
       ctx.moveTo(sState.x - 12, topY);
       ctx.lineTo(sState.x + 12, topY);
