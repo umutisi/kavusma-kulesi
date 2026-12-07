@@ -391,31 +391,36 @@ export function drawReunionHug(
   boyApp: PlayerAppearance
 ): void {
   const pulse = Math.sin(reunionTimer * 5) * 1.4;
+  const kissRamp = Math.max(0, Math.min(1, (reunionTimer - 0.65) / 0.45));
+  const kissAmount = kissRamp * (0.88 + 0.12 * Math.sin(reunionTimer * 3.2));
+  const offset = 7.2 - kissAmount * 2.0;
+  const tilt = 0.08 + kissAmount * 0.12;
+
   ctx.save();
   ctx.translate(cx, floorY - 17 + Math.abs(pulse) * 0.4);
 
   // Warm heart halo behind hugging couple
-  const haloR = 34 + Math.sin(reunionTimer * 4) * 4;
+  const haloR = 34 + Math.sin(reunionTimer * 4) * 4 + kissAmount * 4;
   const grad = ctx.createRadialGradient(0, -4, 4, 0, -4, haloR);
-  grad.addColorStop(0, 'rgba(255, 143, 171, 0.58)');
+  grad.addColorStop(0, `rgba(255, 143, 171, ${0.58 + kissAmount * 0.16})`);
   grad.addColorStop(1, 'rgba(255, 143, 171, 0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(0, -4, haloR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Draw Girl on left leaning in (+0.12 rad)
+  // Draw Girl on left leaning in
   ctx.save();
-  ctx.translate(-7, 0);
-  ctx.rotate(0.08);
-  drawHugHalf(ctx, 'girl', 1, girlApp);
+  ctx.translate(-offset, 0);
+  ctx.rotate(tilt);
+  drawHugHalf(ctx, 'girl', 1, girlApp, kissAmount);
   ctx.restore();
 
-  // Draw Boy on right leaning in (-0.12 rad)
+  // Draw Boy on right leaning in
   ctx.save();
-  ctx.translate(7, 0);
-  ctx.rotate(-0.08);
-  drawHugHalf(ctx, 'boy', -1, boyApp);
+  ctx.translate(offset, 0);
+  ctx.rotate(-tilt);
+  drawHugHalf(ctx, 'boy', -1, boyApp, kissAmount);
   ctx.restore();
 
   // Interlocked hugging arms across center
@@ -426,8 +431,60 @@ export function drawReunionHug(
   roundRect(ctx, -7, 6, 12, 4, 2);
   ctx.fill();
 
+  // Soft pink kiss glow & rising mini hearts when kissing
+  if (kissAmount > 0.45) {
+    const kissStrength = (kissAmount - 0.45) / 0.55;
+    const kissGlow = ctx.createRadialGradient(0, -4.5, 1, 0, -4.5, 11 * kissStrength);
+    kissGlow.addColorStop(0, `rgba(255, 77, 121, ${0.55 * kissStrength})`);
+    kissGlow.addColorStop(1, 'rgba(255, 77, 121, 0)');
+    ctx.fillStyle = kissGlow;
+    ctx.beginPath();
+    ctx.arc(0, -4.5, 11 * kissStrength, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cute tiny kiss heart spark at lips meeting point
+    ctx.save();
+    ctx.translate(0, -4.5);
+    ctx.scale(0.55 * kissStrength, 0.55 * kissStrength);
+    ctx.fillStyle = '#ff4d79';
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.bezierCurveTo(-6, -1, -6, -7, 0, -3);
+    ctx.bezierCurveTo(6, -7, 6, -1, 0, 4);
+    ctx.fill();
+    ctx.restore();
+
+    // 3 rising mini pink hearts + sparkle dots
+    for (let i = 0; i < 3; i++) {
+      const cycle = ((reunionTimer * 0.9 + i * 0.34) % 1);
+      const hx = Math.sin(reunionTimer * 2.4 + i * 2.1) * (5 + i * 2.5);
+      const hy = -16 - cycle * 24;
+      const alpha = (1 - cycle) * kissStrength;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(hx, hy);
+      ctx.scale(0.42 + i * 0.06, 0.42 + i * 0.06);
+      ctx.fillStyle = i === 1 ? '#ff8fab' : '#ff4d79';
+      ctx.beginPath();
+      ctx.moveTo(0, 5);
+      ctx.bezierCurveTo(-8, -1, -8, -8, 0, -4);
+      ctx.bezierCurveTo(8, -8, 8, -1, 0, 5);
+      ctx.fill();
+      ctx.restore();
+
+      // Tiny sparkle dot
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.fillStyle = '#fff3b0';
+      ctx.beginPath();
+      ctx.arc(-hx * 0.85, hy + 5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // Floating big heart above heads
-  const hScale = 1 + Math.sin(reunionTimer * 6) * 0.14;
+  const hScale = 1 + Math.sin(reunionTimer * 6) * 0.14 + kissAmount * 0.1;
   ctx.save();
   ctx.translate(0, -34 - Math.sin(reunionTimer * 3) * 3);
   ctx.scale(hScale, hScale);
@@ -446,7 +503,8 @@ function drawHugHalf(
   ctx: CanvasRenderingContext2D,
   role: Role,
   facing: 1 | -1,
-  app: PlayerAppearance
+  app: PlayerAppearance,
+  kissAmount = 0
 ): void {
   // Shoes
   ctx.fillStyle = '#4a3548';
@@ -480,8 +538,8 @@ function drawHugHalf(
   ctx.arc(0, -7.5, 10.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Extra rosy cheeks
-  ctx.fillStyle = 'rgba(255, 82, 130, 0.78)';
+  // Extra rosy cheeks (deeper blush during kiss)
+  ctx.fillStyle = `rgba(255, 62, 118, ${(0.78 + 0.18 * kissAmount).toFixed(2)})`;
   ctx.beginPath();
   ctx.ellipse(-4 + facing * 1.5, -5, 2.8, 1.8, 0, 0, Math.PI * 2);
   ctx.ellipse(4 + facing * 1.5, -5, 2.8, 1.8, 0, 0, Math.PI * 2);
@@ -496,6 +554,14 @@ function drawHugHalf(
   ctx.beginPath();
   ctx.arc(3 + facing * 1.5, -7.5, 2.1, Math.PI, Math.PI * 2);
   ctx.stroke();
+
+  // Tiny puckered kiss lips meeting at center
+  if (kissAmount > 0.35) {
+    ctx.fillStyle = '#ff4d79';
+    ctx.beginPath();
+    ctx.ellipse(facing * 7.8, -4.1, 1.8, 1.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Hair front
   ctx.fillStyle = app.hairColor;

@@ -255,7 +255,7 @@ export class GameRenderer {
     if (sim.phase === 'reunion' || sim.phase === 'complete') {
       const t = Math.min(1, sim.reunionTimer / 1.4);
       const ease = 1 - Math.pow(1 - t, 3);
-      zoom = 1 + ease * 0.42;
+      zoom = 1 + ease * 0.58;
       const mz = level.meetingZone;
       focusX = (mz.gx + mz.w * 0.5) * TILE;
       focusY = (mz.gy + mz.h * 0.5) * TILE;
